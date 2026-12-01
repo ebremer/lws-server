@@ -197,19 +197,21 @@ public final class LwsResourceServlet extends HttpServlet {
     }
 
     /**
-     * Read a container: one page of its listing — the canonical {@code application/lws+json}
-     * document, paginated when the membership exceeds {@code lws.container.page-size} with
+     * Read a container: one page of its listing — the canonical JSON-LD document in the LWS profile,
+     * paginated when the membership exceeds {@code lws.container.page-size} with
      * {@code first}/{@code prev}/{@code next}/{@code last} Link relations — in the representation
-     * {@link RdfFormats#negotiateContainer} selects: that document as {@code application/lws+json},
-     * {@code application/ld+json} or {@code application/json}, or the RDF it encodes in Turtle,
-     * N-Triples, RDF/XML, TriG or N-Quads, with the LWS profile named in {@code Content-Type} when
-     * the client asked for it (lws10-core, LWS Profile and Content Negotiation).
+     * {@link RdfFormats#negotiateContainer} selects: that document as
+     * {@code application/ld+json;profile="https://www.w3.org/ns/lws/v1"} (or as
+     * {@code application/lws+json} or {@code application/json}, for a client that asks for them above
+     * it), or the RDF it encodes in Turtle, N-Triples, RDF/XML, TriG or N-Quads, with the LWS profile
+     * named in {@code Content-Type} when the client asked for it (lws10-core, LWS Profile and Content
+     * Negotiation).
      *
      * <p>The RDF used to be a model built beside the JSON, by {@code containerRepresentation}: the
      * whole membership, unpaginated, with statements the JSON does not make (the container's
      * {@code lws:storage} and {@code dcterms:modified}) and without the members' format, size and
-     * modified time — so not RDF isomorphic to the lws+json representation, which is what the
-     * profile now requires. It is now the same document, read as JSON-LD, and so paginated, tagged
+     * modified time — so not RDF isomorphic to the JSON representation, which is what the profile
+     * requires. It is now the same document, read as JSON-LD, and so paginated, tagged
      * and conditional exactly as the JSON is.
      */
     private void handleContainerRead(HttpServletRequest req, HttpServletResponse resp, LwsResource meta,
@@ -349,14 +351,19 @@ public final class LwsResourceServlet extends HttpServlet {
     }
 
     /**
-     * The LWS container representation as {@code application/lws+json} (lws10-core, Container
+     * The LWS container representation, JSON-LD in the LWS profile (lws10-core, Container
      * Representation). {@code items} is the current page; {@code totalItems} reflects the full
      * membership this client may be told about.
      *
      * <p>Each member carries {@code id}, {@code type} — {@code DataResource} or {@code Container},
-     * followed by any type its metadata declares —, {@code format} (a data resource's media type,
-     * which the core makes mandatory for data resources; it was {@code mediaType} until the drafts
-     * of 21 August 2026 replaced the Activity Streams terms), {@code size} and {@code modified}.
+     * followed by any type its metadata declares — and {@code modified}; a data resource also carries
+     * {@code representations}, which its description "MUST also include" since the core draft of 23
+     * November 2026 (w3c/lws-protocol#277): one representation description, of the representation in
+     * the media type the resource was last created or replaced with, which "the array MUST
+     * describe", with its {@code format} (MUST) and, when known, its {@code size} (SHOULD). Until that
+     * draft {@code format} and {@code size} were the member's own; {@code format} was
+     * {@code mediaType} until the drafts of 21 August 2026. The other RDF syntaxes an RDF source is
+     * also served in are representations the array MAY describe, and does not.
      */
     private static String containerJson(LwsResource container, List<ChildDesc> pageItems, int totalItems,
             Map<String, Set<String>> declaredTypes) {
@@ -374,10 +381,12 @@ public final class LwsResourceServlet extends HttpServlet {
             }
             item.add("id", child.iri());
             if (!child.container()) {
-                item.add("format", child.mediaType() != null ? child.mediaType() : "application/octet-stream");
-            }
-            if (child.size() >= 0) {
-                item.add("size", child.size());
+                jakarta.json.JsonObjectBuilder representation = jakarta.json.Json.createObjectBuilder()
+                        .add("format", child.mediaType() != null ? child.mediaType() : "application/octet-stream");
+                if (child.size() >= 0) {
+                    representation.add("size", child.size());
+                }
+                item.add("representations", jakarta.json.Json.createArrayBuilder().add(representation));
             }
             if (child.modified() != null) {
                 item.add("modified", child.modified().toString());

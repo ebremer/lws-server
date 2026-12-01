@@ -1,14 +1,18 @@
 # LWS Protocol Compliance: lws-server
 
-**Date:** 2026-09-22; **last re-reviewed 2026-11-09** against the specifications as they stood on
-**9 November 2026** (`w3c/lws-protocol` @ [`db64f56`](https://github.com/w3c/lws-protocol/commit/db64f56)),
-the text of the core and SAML Working Drafts W3C published that day. One change since 19 October is
-normative for a storage server, #263 (a create in a container that does not exist is *Target Not
-Found*, `404`), and checking it found a fault: outside the owner posture with masking on, such a
-create was refused `401` or `403`. Fixed; see [Re-review of 9 November 2026](#re-review-of-9-november-2026).
-**Specification baseline:** the LWS drafts of **9 November 2026** — `w3c/lws-protocol` @
-[`db64f56`](https://github.com/w3c/lws-protocol/commit/db64f56) (core: #263 of 23 October and #281's
-section references; SAML: #298's example). Before it, the drafts of 19 October 2026 (`9a08ff6`, #237:
+**Date:** 2026-09-22; **last re-reviewed 2026-12-01** against the specifications as they stood on
+**30 November 2026** (`w3c/lws-protocol` @ [`81768d3`](https://github.com/w3c/lws-protocol/commit/81768d3)):
+the core Working Draft of 23 November 2026, the authentication suites' Working Drafts of 16 November 2026,
+and the editor's drafts of the new LWS OAuth Profile, the vocabulary, the index services and the webhook
+suite. Three changes since 9 November are normative for a storage server and each needed code: JSON-LD in
+the LWS profile replaces `application/lws+json` (#307), `application/cid` replaces `application/lws+cid`
+(#306), and container members describe their `representations` (#277); core's Authentication and
+Authorization moved, unchanged, into the LWS OAuth Profile (#299). See
+[Re-review of 30 November 2026](#re-review-of-30-november-2026).
+**Specification baseline:** the LWS drafts of **30 November 2026** — `w3c/lws-protocol` @
+[`81768d3`](https://github.com/w3c/lws-protocol/commit/81768d3). Before it, the drafts of 9 November 2026
+(`db64f56`, #263: a create in a missing container is *Target Not Found*; see
+[Re-review of 9 November 2026](#re-review-of-9-november-2026)), of 19 October 2026 (`9a08ff6`, #237:
 RFC 9728 discovery, the LWS profile and moving resources, each of which needed code; see
 [Re-review of 19 October 2026](#re-review-of-19-october-2026)), of 5 October 2026 (`ef02548`, #255) and
 of 21 September 2026 (`3ddc642`, #233), whose changes the table
@@ -21,9 +25,9 @@ history.
 
 ## Short answer
 
-`lws-server` implements the **LWS 1.0 drafts of 9 November 2026**: LWS Core — including
-the OAuth 2.0 authorization baseline with RFC 9728 discovery, the controlled-identifier storage
-description, the LWS profile, moving resources between containers, the notification data model and
+`lws-server` implements the **LWS 1.0 drafts of 30 November 2026**: LWS Core and the LWS OAuth
+Profile — including the OAuth 2.0 authorization baseline with RFC 9728 discovery, the controlled-identifier
+storage description (`application/cid`), JSON-LD in the LWS profile with each member's representations, moving resources between containers, the notification data model and
 access requests and grants —, the vocabulary, the Type Index and QUERY-based Type
 Search services, the webhook notification suite, and the three current authentication suites. The
 discontinued self-signed `did:key` suite is still accepted, deprecated. Where the server departs from
@@ -36,16 +40,73 @@ URL, and the Core Editor's Draft still carries editorial scaffolding. Conformanc
 
 ## Specification status
 
-| Specification | Status at the baseline | Latest on w3.org/TR, 9 Nov 2026 | This server |
+| Specification | Status at the baseline | Latest on w3.org/TR, 30 Nov 2026 | This server |
 |---|---|---|---|
-| [lws10-core](https://w3c.github.io/lws-protocol/lws10-core/) | Editor's Draft, 9 Nov 2026 | Working Draft **9 Nov 2026** — the baseline text (the Working Draft of 23 Oct 2026 carried #263 alone) | Implemented; see below |
-| [lws10-vocab](https://w3c.github.io/lws-protocol/lws10-vocab/) | Draft (vocabulary unchanged since 19 Oct 2026: `MoveResource`, `appliesTo`, `preservesIdentifier`, `as:Move`) | Group Note Draft 14 Jul 2026 (predates `StorageResource` and the move terms) | Terms used as defined; the context the Working Group builds from it is bundled (divergence 9) |
+| [lws10-core](https://w3c.github.io/lws-protocol/lws10-core/) | Editor's Draft, 30 Nov 2026 | Working Draft **23 Nov 2026** — the baseline text (#307, #306, #277, #299) | Implemented; see below |
+| [lws10-oauth](https://w3c.github.io/lws-protocol/lws10-oauth/) | **New** editor's draft (#299): core's Authentication and Authorization, moved with their numbering | not published (editor's draft only) | Implemented (it is what core required before); see [Authentication](#authentication) and [Authorization](#authorization) |
+| [lws10-vocab](https://w3c.github.io/lws-protocol/lws10-vocab/) | Draft (adds `Representation` and `representations`, #277) | Group Note Draft 14 Jul 2026 (predates `StorageResource` and the move terms) | Terms used as defined; the context the Working Group builds from it is bundled (divergence 9) |
 | [lws10-index](https://w3c.github.io/lws-protocol/lws10-index/) (was `lws10-searchindex`) | Draft, renamed 21 Sep 2026 | not published (editor's draft only) | Implemented, `QUERY` search |
 | [lws10-notifications-webhook](https://w3c.github.io/lws-protocol/lws10-notifications-webhook/) | Draft (split from `lws10-notifications`, 24 Jul 2026) | not published (editor's draft only) | Implemented |
-| [lws10-authn-openid](https://w3c.github.io/lws-protocol/lws10-authn-openid/) | Draft | Working Draft **15 Oct 2026** (wording only since 3 Aug) | Implemented, at the token endpoint and directly |
-| [lws10-authn-saml](https://w3c.github.io/lws-protocol/lws10-authn-saml/) | Draft | Working Draft **9 Nov 2026** (wording and the example's XML only since 3 Aug) | Implemented when an IdP certificate is configured |
-| [lws10-authn-ssi-cid](https://w3c.github.io/lws-protocol/lws10-authn-ssi-cid/) | Draft; DID subjects since 21 Sep 2026 | Working Draft **15 Oct 2026** (wording only since 21 Sep) | Implemented, with `did:key` and `did:web` subjects |
+| [lws10-authn-openid](https://w3c.github.io/lws-protocol/lws10-authn-openid/) | Draft | Working Draft **16 Nov 2026** (wording only since 3 Aug; terms from the LWS OAuth Profile) | Implemented, at the token endpoint and directly |
+| [lws10-authn-saml](https://w3c.github.io/lws-protocol/lws10-authn-saml/) | Draft | Working Draft **16 Nov 2026** (wording and the example's XML only since 3 Aug) | Implemented when an IdP certificate is configured |
+| [lws10-authn-ssi-cid](https://w3c.github.io/lws-protocol/lws10-authn-ssi-cid/) | Draft; DID subjects since 21 Sep 2026 | Working Draft **16 Nov 2026** (wording only since 21 Sep) | Implemented, with `did:key` and `did:web` subjects |
 | [lws10-authn-ssi-did-key](https://w3c.github.io/lws-protocol/lws10-authn-ssi-did-key/) | **Discontinued** 18 Sep 2026 | Working Draft 3 Aug 2026; published as a **Discontinued Draft on 29 Sep 2026** | Credentials without a `kid` still accepted, deprecated; not advertised |
+
+## Re-review of 30 November 2026
+
+Re-checked on 2026-12-01 against `w3c/lws-protocol` `main` at `81768d3`, as it stood on 30 November 2026:
+the text of the core Working Draft W3C published on 23 November (`WD-lws10-core-20261123`), the
+authentication suites' Working Drafts of 16 November (wording, and terms taken from the new LWS OAuth
+Profile), and the editor's drafts of the LWS OAuth Profile, the vocabulary, the index services and the
+webhook suite. Nothing was published on 30 November itself. Protected resource metadata is still at risk,
+so `as_uri`/`realm` stay in the challenge (`lws.oauth.legacy-challenge`).
+
+| Commit | Change | Effect here |
+|---|---|---|
+| #307 | JSON-LD in the LWS profile, `application/ld+json; profile="https://www.w3.org/ns/lws/v1"`, replaces `application/lws+json` wherever the drafts named it: container representations (the one media type a server MUST honour on a container), subscription requests and responses, webhook deliveries, the access request and grant services, and the index services' default `ContainerPage`. A server MUST include the profile parameter in `Content-Type` | **Code.** `RdfFormats.LWS_JSONLD` is the canonical container variant: `application/ld+json` with or without the profile, a wildcard or no `Accept` gets the JSON-LD page with the profile in `Content-Type` (it had echoed the profile only when asked). Subscriptions, access entries, search results and deliveries are sent in it; `Accept-Post` names it first. A client that ranks `application/lws+json` strictly highest still gets the same body under that name, and the services still accept `application/lws+json` and `application/json` bodies (divergence 14). The search index answers `406` only when none of the JSON family is acceptable |
+| #306 | The storage description is `application/cid` (CID 1.0's media type) instead of `application/lws+cid` | **Code.** `StorageDescriptionResponder` answers `application/cid`, and `application/lws+cid` only to a client that ranks it strictly highest; `ld+json`, `json` and RDF as before |
+| #277 | A data resource's contained resource description MUST include `representations`, a list of representation descriptions with `format` (MUST) and `size` (SHOULD); it MUST describe the representation in the media type the resource was last created or replaced with, and MAY describe others the server can produce by content negotiation. The vocabulary adds `lws:Representation` and `lws:representations`, and the context scopes `format` and `size` inside `representations` | **Code.** A data resource member carries `"representations": [{"format", "size"}]`, the one representation the server keeps, and no longer a `format` and `size` of its own; members of the access services describe their JSON-LD. The RDF of a page has the representation as a blank node, through the new bundled context (divergence 9). RDF sources could list their other serialisations; they do not yet |
+| #299 | Core's Authentication and Authorization sections move, with their numbering, into a new **LWS OAuth Profile** (`lws10-oauth`). Core gains "a storage server MUST conform to the LWS OAuth Profile" and allows additional authorization mechanisms | No behaviour change: [Authentication](#authentication) and [Authorization](#authorization) now cite the profile; direct credential presentation (divergence 4) is such an additional mechanism |
+| #301 | The token-validation example names `invalid_token` alone | Already what a refused token gets |
+| #293 | Editorial | None |
+| #316, #319 | Tooling (example checks, dependencies) | None |
+
+The bundled LWS context is the Working Group's build of 30 November (sha256 `e9cbd524…`, divergence 9):
+`JsonLdContextPolicyTest` pins it, and `ContainerProfileTest` checks that every RDF representation of a
+container is isomorphic to its JSON-LD, now with a representation per data resource. 698 unit and
+integration tests, 0 failures (`mvn -B test`).
+
+**Touchstone.** Touchstone master `aeeff3c` (D-0115: the same specifications, 221 tests, the LWS OAuth
+Profile catalogued on its own) ran on this machine against this branch's jar, the storage on loopback with
+alice's `did:key` as owner, as `run-all.sh` sets up its `lws-server` target. Run `dedd2da9`: **207 passed,
+0 failed, 14 inapplicable**, conformant. The 14 inapplicable tests depend on configuration, as on
+9 November: linkset `PUT` is supported; moves do not preserve identifiers and include containers; the
+target declares no harness-issued tokens and no SAML trust; bob's read of a container reaches its members;
+pages hold four items; and a type search names no `Content-Location`. The same definitions against
+master's jar (`97e8ace`, the 9 November baseline), set up the same way: run `4f0d7f59`, **117 passed,
+11 failed (9 MUST), 93 inapplicable**. The failures are this re-review's changes: the storage description's
+media type (three tests), the members' representations (`getContainer-containmentIntegrity`,
+`contained-resource-format`, the new `contained-resource-format-after-replace`, and the SHOULD on `size`),
+the Turtle in the profile (no representation in it), an access grant's `Content-Type`, and the move test
+and the MAY on filtered listings that depend on the description. Of the inapplicable tests, 79 more than
+here are so because their preconditions read services and capabilities from a description the old jar
+does not serve as `application/cid`.
+(A first run with the server's data on the Windows drive, `/mnt/e`, timed out on 44 tests and is not
+counted.)
+
+**Open upstream pull requests** that would change what a storage server does (not part of the
+specifications as of 30 November):
+
+| PR | Proposes | This server today |
+|---|---|---|
+| #317 | Advertise the specification versions a server supports with `conformsTo` | Only `AccessGrantService` names a profile in `conformsTo` |
+| #315 | The OpenID suite's ID token `aud` MUST include the client ID | Not reviewed |
+| #312 | Requirements on `https` agent identifiers | Not reviewed |
+| #310 | Access requests and grants extracted from the core into a specification of their own | Would move the requirements under [Access requests and grants](#access-requests-and-grants) |
+| #305 | Access tokens for storage services on the same origin | Tokens are for this storage only (divergence 10) |
+| #260 | The index services' types in the LWS JSON-LD context | Would take a new copy of the context |
+| #284 | An HTTP Streaming notification suite (draft) | Not implemented |
+| #113 | Auxiliary resources and a manifest | Not implemented |
 
 ## Re-review of 9 November 2026
 
@@ -188,8 +249,16 @@ what the server does about it now.
 | #253 (19 Oct) — the LWS profile | Only `lws+json` required on containers; RDF in the profile isomorphic to it, the profile in `Content-Type` | **Implemented**; container RDF derived from the `lws+json` page |
 | #237 (19 Oct) — moving resources | `MoveResource`; an `up` change moves the resource or is refused; atomic, authorized as delete + create; `Move` activity | **Implemented**, `preservesIdentifier: false` |
 | #263 (23 Oct) — Target Not Found | A create in a missing container is the *Target Not Found* outcome, `404`; the status table's `401`/`403`/`404`; `404` MAY stand for `403` | **Fixed**: the pre-body check had answered it `401` in open mode and `403` to an unmasked owner |
+| #307 (23 Nov) — JSON-LD in the LWS profile | `application/ld+json; profile="https://www.w3.org/ns/lws/v1"` replaces `application/lws+json` for containers, subscriptions, deliveries, access endpoints and the index services; the profile parameter in `Content-Type` | **Implemented**; `application/lws+json` still answered to a client that prefers it (divergence 14) |
+| #306 (23 Nov) — `application/cid` | CID 1.0's media type for the storage description, replacing `application/lws+cid` | **Implemented**; `application/lws+cid` still answered when a client prefers it |
+| #277 (23 Nov) — representations | A data resource's description lists `representations`, each with `format` (MUST) and `size` (SHOULD), including the one in the media type last created or replaced with | **Implemented**: the one stored representation, as a blank node in RDF |
+| #299 (23 Nov) — the LWS OAuth Profile | Core's Authentication and Authorization sections move, with their numbering, into `lws10-oauth`, which a server MUST conform to; additional authorization mechanisms MAY be supported | No behaviour change: the requirements under [Authentication](#authentication) and [Authorization](#authorization) are the profile's now |
 
 ## LWS Core
+
+The requirements under Authentication and Authorization are the LWS OAuth Profile's (`lws10-oauth`) since
+#299 (core Working Draft of 23 November 2026); core requires a server to conform to the profile, and allows
+additional authorization mechanisms (divergence 4 is one).
 
 ### Authentication
 
@@ -218,7 +287,7 @@ what the server does about it now.
 | Requirement | Implementation |
 |---|---|
 | Storage description is a CID document: `id` the storage URI, `type` `Storage`, `service` with a `StorageRoot`, optional `capability` | Yes |
-| `application/lws+cid`; `@context` starting `cid/v1`, `lws/v1` | Yes; `ld+json`, `json` and RDF by negotiation |
+| `application/cid` (#306; `application/lws+cid` before); `@context` starting `cid/v1`, `lws/v1` | Yes; `application/lws+cid` when a client prefers it, `ld+json`, `json` and RDF by negotiation |
 | Every `GET`/`HEAD` of a Storage Resource links `rel="…lws#storage"` to the storage | Resources, linksets, ACLs, the subscription and access containers |
 | Requests for the storage URI return the description | Yes — `/`, unless a container representation is asked for (divergence 1) |
 | A storage that lets clients change the `up` link describes a `MoveResource` capability (`appliesTo`, `preservesIdentifier`) | `{"type": "MoveResource", "appliesTo": [<lws.move.applies-to>], "preservesIdentifier": false}`, in every rendering; none when moving is off |
@@ -227,9 +296,9 @@ what the server does about it now.
 
 | Requirement | Implementation |
 |---|---|
-| Container representation: `id`, `type`, `totalItems`, `items`; items with `id`, `type`, `format` (MUST for data resources), `size`, `modified` | Yes; item `type` also names declared types |
-| `application/lws+json` honoured; `Content-Type` the selected media type; `Vary: Accept` | Yes; `ld+json` and `json` still served with the same body |
-| LWS profile: an RDF media type with `profile="https://www.w3.org/ns/lws/v1"` is answered RDF isomorphic to the `lws+json` of the same state and page, with the profile in `Content-Type` | Yes: Turtle, N-Triples, RDF/XML, TriG, N-Quads and `ld+json`, derived from the `lws+json` page with the bundled context; a range naming another profile matches nothing |
+| Container representation: `id`, `type`, `totalItems`, `items`; items with `id`, `type`, `modified`, and for a data resource `representations` (MUST, #277), each with `format` (MUST) and `size` (SHOULD), describing the representation in the media type last created or replaced with | Yes: one representation, the stored one, with its `format` and `size`; item `type` also names declared types |
+| JSON-LD in the LWS profile, `application/ld+json; profile="https://www.w3.org/ns/lws/v1"`, honoured; the profile parameter in `Content-Type`; `Vary: Accept` | Yes, for `application/ld+json` with or without the profile and for wildcards; `application/lws+json` and `json` still served with the same body to a client that prefers them (divergence 14) |
+| LWS profile in RDF: an RDF media type with `profile="https://www.w3.org/ns/lws/v1"` is answered RDF isomorphic to the JSON-LD of the same state and page, with the profile in `Content-Type` | Yes: Turtle, N-Triples, RDF/XML, TriG and N-Quads, derived from the JSON-LD page with the bundled context (a representation is a blank node); a range naming another profile matches nothing |
 | Pagination: `first` MUST, `next` when more, opaque links, `200` | Yes (`?page=N`) |
 | Create with `POST`; `Link: <…lws#Container>; rel="type"` for a container; `201` + `Location`; `up`, `linkset` (with `type`), `type` links | Yes |
 | A create in a container that does not exist reports *Target Not Found*, `404` (#263); a create adds one resource to one existing container | Yes, for `POST` and `PUT`, with RFC 9457 details; nothing is created on the way (before 9 November only with masking on; see the re-review) |
@@ -265,8 +334,8 @@ what the server does about it now.
 | Envelope: `type` `Notification`, `storage`, `activity` | Yes, `@context` `[lws/v1, activitystreams]` |
 | Activity: `id`, `type` (array), `object` (`id`, `type` array), `published` (RFC 3339); `target` on `Create`, `origin` on `Delete`, both on `Move`; `actor` optional | Yes; `actor` omitted unless `lws.notifications.include-actor` (the privacy SHOULD) |
 | `Move` supported by a storage that moves resources | Yes; `object` is the resource after the move |
-| Subscription request `application/lws+json` with `type` and `topic` | Yes |
-| Response `application/lws+json` with `type` and `subscription` | Yes (`201`, `Location`, `expires`) |
+| Subscription request in JSON-LD in the LWS profile with `type` and `topic` | Yes; `application/lws+json` and `application/json` bodies accepted too |
+| Response in JSON-LD in the LWS profile with `type` and `subscription` | Yes (`201`, `Location`, `expires`) |
 | Authorization at subscription and at delivery time; revocation stops delivery | Yes, including for deletes (decided before the delete) |
 
 ### Access requests and grants
@@ -283,8 +352,9 @@ what the server does about it now.
 
 ## Vocabulary
 
-The server writes the terms the vocabulary defines, as it defines them: `format` is `dcterms:format`,
-`modified` `dcterms:modified`, `size` `schema:size`, `inbox` `ldp:inbox`, `expires` `schema:expires`,
+The server writes the terms the vocabulary defines, as it defines them: `representations` is
+`lws:representations` (#277), and a representation's `format` is `dcterms:format` and `size` `schema:size`,
+`modified` `dcterms:modified`, `inbox` `ldp:inbox`, `expires` `schema:expires`,
 `items`/`totalItems` in the LWS namespace, and the storage description's `service`,
 `serviceEndpoint`, `verificationMethod`, `authentication` and `controller` in the CID context's
 namespaces in its RDF rendering. The move terms of 19 October are used as defined: a `MoveResource`
@@ -313,7 +383,7 @@ Activity Streams `Move` activity.
 |---|---|
 | `WebhookSubscription` with `inbox` and `expires` | Yes |
 | Subscription management: `GET` lists as an LWS container (paging SHOULD); `GET`/`DELETE` a subscription | Yes |
-| Delivery body `application/lws+json` | Yes |
+| Delivery body in JSON-LD in the LWS profile (`application/ld+json; profile="https://www.w3.org/ns/lws/v1"`) | Yes, signed with that `content-type` |
 | RFC 9421 signature over `@method @scheme @authority @path content-type content-digest`, `created` and `keyid` | Yes |
 | Signing key in the storage description as a `verificationMethod` referenced from `authentication`; `keyid` its id | Yes: `<storage URI>#<thumbprint>`, `JsonWebKey` |
 
@@ -338,11 +408,12 @@ Activity Streams `Move` activity.
 | 6 | **`JsonWebKey2020` and `Ed25519VerificationKey2020` read as `JsonWebKey` and `Multikey`** | Same key material in the same members, and common in existing DID documents |
 | 7 | **`PreferLinkRelations` wire syntax** | The core names the preference but not its syntax; `Prefer: include="…"` / `omit="…"` is this server's |
 | 8 | **An access-grant `target` is required** | The profile makes it OPTIONAL; a grant without one would authorize nothing or everything, so it is refused |
-| 9 | **The LWS JSON-LD context is bundled, never fetched** | `https://www.w3.org/ns/lws/v1` still answers `404` (its digest is a TODO in the core). The server carries the context the Working Group's CI builds from `lws10-vocab/vocabulary.yml` (`contexts/lws-v1.jsonld`, published at `w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld` after `9a08ff6`, unmodified, sha256 `b2dda589…`), the copy Touchstone reads `lws+json` with; container RDF in the LWS profile is derived through it. The storage description's RDF rendering is still this server's own mapping. The CID v1 context is bundled too |
+| 9 | **The LWS JSON-LD context is bundled, never fetched** | `https://www.w3.org/ns/lws/v1` still answers `404` (its digest is a TODO in the core). The server carries the context the Working Group's CI builds from `lws10-vocab/vocabulary.yml` (`contexts/lws-v1.jsonld`, the build published at `w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld` on 30 November 2026, after `81768d3`, unmodified, sha256 `e9cbd524…`; it scopes `format` and `size` inside `representations`), the copy Touchstone reads the JSON-LD with; container RDF in the LWS profile is derived through it. The storage description's RDF rendering is still this server's own mapping. The CID v1 context is bundled too |
 | 10 | **The authorization server is minimal** | Token exchange only, public clients, one key, tokens for this storage only; the core leaves the rest to OAuth |
 | 11 | **`subject_identifier_types_supported` lists `"https"`** | The prose says values start with a scheme such as `"https:"`, the example and the default say `"https"`; the example is followed |
 | 12 | **Moving is on by default, for containers too** | The core says servers SHOULD describe `MoveResource` only where their deployment requires it and restrict `appliesTo` to what they need. This server's deployments exist to exercise the protocol, so `lws.move.applies-to` defaults to `DataResource,Container`; set it to `DataResource` or `none` where moves are not wanted |
 | 13 | **A moved resource gets a new identifier (`preservesIdentifier: false`)** | Servers SHOULD preserve it. Here a resource's path is its container's path plus its name, and paths drive WAC inheritance, the type index and every IRI the server mints, so a resource whose IRI no longer said where it is would be governed by the wrong ACLs. The capability says so, the `200` reports the new identifier, and the old one answers `301` |
+| 14 | **The media types of the earlier drafts are still answered** | A client that ranks `application/lws+json` (or `application/lws+cid`) strictly above JSON-LD (or `application/cid`) gets the same document under that name, and the services accept `application/lws+json` bodies, so clients written for the drafts before 23 November 2026 keep working (lws-client among them, until it moves). Nothing changes for a client of the current drafts: `application/ld+json`, a wildcard or no `Accept` gets JSON-LD in the LWS profile, and the storage description is `application/cid` |
 
 ## Open items
 

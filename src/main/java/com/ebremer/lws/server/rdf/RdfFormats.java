@@ -61,19 +61,44 @@ public final class RdfFormats {
      */
     public static final String LWS_PROFILE = "https://www.w3.org/ns/lws/v1";
 
-    /** The variant token for the {@code application/lws+json} rendering, which is not RDF. */
+    /**
+     * The variant token for the JSON rendering of an LWS document — JSON-LD in the LWS profile, and
+     * the same bytes as {@code application/lws+json} or {@code application/json} — which is written
+     * as it is, not out of a model.
+     */
     public static final String LWS_JSON_VARIANT = "lwsjson";
 
-    /** The container representation's media type (lws10-core, LWS Media Type). */
+    /**
+     * The container representation's media type since the core draft of 23 November 2026
+     * (lws10-core, LWS Media Type; w3c/lws-protocol#307): JSON-LD in the LWS profile, which every
+     * container MUST support, and which subscriptions, notifications, the access endpoints and the
+     * search and type index services use too. Always sent with its profile parameter.
+     */
+    public static final String LWS_JSONLD = JSONLD + ";profile=\"" + LWS_PROFILE + "\"";
+
+    /**
+     * {@code application/lws+json}, the container representation's media type until the core draft
+     * of 23 November 2026. It names the same document as {@link #LWS_JSONLD}; it is still honoured,
+     * and answered under its own name, when a client asks for it above JSON-LD, so a client written
+     * for the earlier drafts keeps working.
+     */
     public static final String LWS_JSON = "application/lws+json";
 
     /**
-     * The storage description's media type: a controlled identifier document extended with the LWS
-     * vocabulary (lws10-core, LWS Media Type).
+     * The storage description's media type since the core draft of 23 November 2026: a controlled
+     * identifier document, under CID 1.0's own media type (lws10-core, LWS Media Type;
+     * w3c/lws-protocol#306).
+     */
+    public static final String CID = "application/cid";
+
+    /**
+     * {@code application/lws+cid}, the storage description's media type until the core draft of 23
+     * November 2026. Honoured as {@link #LWS_JSON} is: answered under its own name when a client asks
+     * for it above {@code application/cid}.
      */
     public static final String LWS_CID = "application/lws+cid";
 
-    /** The variant token for the {@code application/lws+cid} rendering of the storage description. */
+    /** The variant token for the controlled identifier rendering of the storage description, under either media type. */
     public static final String LWS_CID_VARIANT = "lwscid";
 
     /** Ordered by server preference (first = most preferred when a client expresses no preference). */
@@ -89,8 +114,8 @@ public final class RdfFormats {
 
     /**
      * The RDF serializations a container is offered in, by server preference. JSON-LD is not among
-     * them: a container's {@code application/ld+json} representation is the lws+json document
-     * itself, which is RDF by construction, so it is chosen with the JSON family rather than
+     * them: a container's {@code application/ld+json} representation is its JSON-LD document in the
+     * LWS profile itself, which is RDF by construction, so it is chosen with the JSON family rather than
      * written out of a model.
      */
     private static final List<Entry> CONTAINER_RDF = List.of(ENTRIES.get(0), ENTRIES.get(2), ENTRIES.get(3),
@@ -200,21 +225,22 @@ public final class RdfFormats {
 
     /**
      * For a JSON document that also has an RDF rendering — a subscription — decide whether the
-     * client prefers an RDF serialization over the JSON family. The document also satisfies
-     * {@code application/ld+json} and {@code application/json}; only an explicit, higher-quality
-     * preference for a pure-RDF type (Turtle/N-Triples/RDF-XML/TriG) selects RDF. Absent/wildcard
-     * Accept yields the JSON representation.
+     * client prefers an RDF serialization over the JSON family. The document is JSON-LD in the LWS
+     * profile, and also satisfies {@code application/lws+json} and {@code application/json}; only an
+     * explicit, higher-quality preference for a pure-RDF type (Turtle/N-Triples/RDF-XML/TriG) selects
+     * RDF. Absent/wildcard Accept yields the JSON representation.
      *
-     * <p>Neither rendering is in a profile, so a media range carrying a {@code profile} parameter
-     * counts for neither. A container is negotiated by {@link #negotiateContainer} instead.
+     * <p>The JSON rendering is in the LWS profile, so a JSON-LD range asking for it counts for it; the
+     * RDF renderings are in no profile, so a range carrying a {@code profile} parameter counts for none
+     * of them. A container is negotiated by {@link #negotiateContainer} instead.
      */
     public static boolean prefersRdf(String acceptHeader) {
         if (acceptHeader == null || acceptHeader.isBlank()) {
             return false;
         }
         List<AcceptItem> items = parseAccept(acceptHeader);
-        double json = Math.max(matchQuality("application/lws+json", items),
-                Math.max(matchQuality(JSONLD, items), matchQuality("application/json", items)));
+        double json = Math.max(matchQuality(LWS_JSON, items),
+                Math.max(containerOffer(JSONLD, items).q(), matchQuality("application/json", items)));
         double rdf = Math.max(matchQuality(TURTLE, items),
                 Math.max(matchQuality(NTRIPLES, items),
                         Math.max(matchQuality(RDFXML, items), matchQuality(TRIG, items))));
@@ -242,11 +268,13 @@ public final class RdfFormats {
      * <p>This server's storage URI is its root container's URI, which lws10-core allows ("Storage
      * MAY function as a root container"), so one URI has two representations and {@code Accept}
      * decides between them. The core requires the storage URI to answer with the
-     * {@code application/lws+cid} description "unless content negotiation requires a different
+     * {@code application/cid} description "unless content negotiation requires a different
      * format", so the description wins whenever the client does not rank a container representation
-     * — the lws+json family or an RDF serialization — strictly higher: no {@code Accept}, a bare
-     * wildcard, and a browser's {@code *}{@code /*;q=0.8} all get the description, while
-     * {@code Accept: application/lws+json} or {@code text/turtle} gets the container.
+     * — JSON-LD in the LWS profile and the rest of the JSON family, or an RDF serialization —
+     * strictly higher: no {@code Accept}, a bare wildcard, and a browser's {@code *}{@code /*;q=0.8}
+     * all get the description, while {@code Accept: application/ld+json;profile="..."} or
+     * {@code text/turtle} gets the container. {@code application/lws+cid}, the description's media
+     * type before 23 November 2026, counts as {@code application/cid} does.
      *
      * <p>A container representation is ranked as {@link #negotiateContainer} ranks it, so a media
      * range asking for the LWS profile — {@code text/turtle;profile="https://www.w3.org/ns/lws/v1"},
@@ -259,7 +287,7 @@ public final class RdfFormats {
             return true;
         }
         List<AcceptItem> items = parseAccept(acceptHeader);
-        double cid = matchQuality(LWS_CID, items);
+        double cid = Math.max(matchQuality(CID, items), matchQuality(LWS_CID, items));
         if (cid <= 0.0) {
             return false;
         }
@@ -275,31 +303,47 @@ public final class RdfFormats {
 
     /**
      * Pick the JSON-family media type to echo in {@code Content-Type} for an LWS JSON document that
-     * is not a container representation (a subscription, a search result): the highest-quality of
-     * {@code application/lws+json} / {@code application/ld+json} / {@code application/json}
-     * requested (lws+json wins ties and the wildcard/absent case, as the canonical type). The
-     * response body is identical regardless.
+     * is not a container representation (a subscription, a search result, an access request or
+     * grant): JSON-LD in the LWS profile, {@link #LWS_JSONLD}, which lws10-core requires of a
+     * subscription response and the index services of their results since 23 November 2026 (#307),
+     * unless the client ranks {@code application/lws+json} (the earlier drafts' media type) or
+     * {@code application/json} strictly higher. JSON-LD wins ties and the wildcard/absent case. The
+     * response body is identical regardless: a compacted JSON-LD document with the LWS context.
      *
-     * <p>A media range carrying a {@code profile} parameter does not count: these documents are not
-     * in the LWS profile, which is defined for container representations, so
-     * {@code application/ld+json;profile="https://www.w3.org/ns/lws/v1"} does not select
-     * {@code application/ld+json} here (lws10-core: a server "MUST NOT select such a media type if it
-     * cannot produce a representation in the LWS profile in it"). A container is negotiated by
+     * <p>A JSON-LD range asking for the LWS profile matches, and one naming only some other profile
+     * does not (lws10-core: a server "MUST NOT select such a media type if it cannot produce a
+     * representation in the LWS profile in it"). A container is negotiated by
      * {@link #negotiateContainer}.
      */
     public static String jsonFamilyContentType(String acceptHeader) {
         if (acceptHeader == null || acceptHeader.isBlank()) {
-            return "application/lws+json";
+            return LWS_JSONLD;
         }
         List<AcceptItem> items = parseAccept(acceptHeader);
-        double lws = matchQuality("application/lws+json", items);
-        double ld = matchQuality(JSONLD, items);
+        double lws = matchQuality(LWS_JSON, items);
+        double ld = containerOffer(JSONLD, items).q();
         double json = matchQuality("application/json", items);
         double max = Math.max(lws, Math.max(ld, json));
-        if (max <= 0 || lws == max) {
-            return "application/lws+json";
+        if (max <= 0 || ld == max) {
+            return LWS_JSONLD;
         }
-        return ld == max ? JSONLD : "application/json";
+        return lws == max ? LWS_JSON : "application/json";
+    }
+
+    /**
+     * The quality a client gives an LWS JSON document in any of its media types: JSON-LD in the LWS
+     * profile (a JSON-LD range naming the profile counts, one naming only another profile does not),
+     * {@code application/lws+json} or {@code application/json}. {@code 1.0} without an
+     * {@code Accept}; {@code 0.0} when the client accepts none of them, which is a {@code 406} for a
+     * service that answers with nothing else (lws10-index's search, for one).
+     */
+    public static double jsonFamilyQuality(String acceptHeader) {
+        if (acceptHeader == null || acceptHeader.isBlank()) {
+            return 1.0;
+        }
+        List<AcceptItem> items = parseAccept(acceptHeader);
+        return Math.max(containerOffer(JSONLD, items).q(),
+                Math.max(matchQuality(LWS_JSON, items), matchQuality("application/json", items)));
     }
 
     // ----- containers: the LWS profile -----
@@ -309,11 +353,11 @@ public final class RdfFormats {
      *
      * @param mediaType the selected media type, without parameters
      * @param rdf       the RDF serialization to write the container's RDF in, or {@code null} for
-     *                  the lws+json document itself (sent as {@code application/lws+json},
-     *                  {@code application/ld+json} or {@code application/json})
+     *                  the JSON-LD document itself (sent as {@code application/ld+json} in the LWS
+     *                  profile, or as {@code application/lws+json} or {@code application/json})
      * @param profile   whether the response names the LWS profile in its {@code Content-Type},
-     *                  which it does exactly when the media range that selected it asked for the
-     *                  profile and the media type is an RDF one
+     *                  which it always does for JSON-LD, and for another RDF media type exactly
+     *                  when the media range that selected it asked for the profile
      */
     public record ContainerVariant(String mediaType, Entry rdf, boolean profile) {
 
@@ -344,16 +388,20 @@ public final class RdfFormats {
         }
     }
 
-    /** The canonical container representation, and the answer when nothing in {@code Accept} matches. */
-    private static final ContainerVariant LWS_JSON_CONTAINER = new ContainerVariant(LWS_JSON, null, false);
+    /**
+     * The canonical container representation, JSON-LD in the LWS profile, and the answer when nothing
+     * in {@code Accept} matches.
+     */
+    private static final ContainerVariant JSONLD_CONTAINER = new ContainerVariant(JSONLD, null, true);
 
     /**
      * Choose the representation of a container for an {@code Accept} header (lws10-core, Content
      * Negotiation).
      *
-     * <p>Every container representation this server produces is in the LWS profile: the RDF ones are
-     * derived from the {@code application/lws+json} document by reading it as JSON-LD, so they are
-     * RDF isomorphic to it by construction, and the JSON ones are that document. So a media range is
+     * <p>Every container representation this server produces is in the LWS profile: the JSON ones are
+     * the compacted JSON-LD document with the LWS context that the profile defines, and the RDF ones
+     * are derived from it by reading it as JSON-LD, so they are RDF isomorphic to it by construction
+     * (lws10-core, LWS Profile, as of 23 November 2026). So a media range is
      * honoured whether it asks for the profile ({@code text/turtle;profile="https://www.w3.org/ns/lws/v1"})
      * or not ({@code text/turtle}); a range naming only some <em>other</em> profile matches nothing,
      * because this server cannot produce that profile. Where both kinds of range cover a media type,
@@ -362,20 +410,23 @@ public final class RdfFormats {
      *
      * <p>Between the JSON family and RDF the choice stays quality-driven, as it has been: RDF only
      * when an RDF serialization is ranked strictly above every JSON form, so an absent {@code Accept}
-     * or a wildcard gets {@code application/lws+json}, which also wins a tie inside the family.
-     * Among the RDF serializations the server's order (Turtle, N-Triples, RDF/XML, TriG, N-Quads)
-     * breaks a tie. When nothing matches, the answer is {@code application/lws+json}, the one
-     * representation lws10-core requires — the fallback this server has always had, rather than a
-     * {@code 406}.
+     * or a wildcard gets JSON-LD in the LWS profile, which also wins a tie inside the family. Among
+     * the RDF serializations the server's order (Turtle, N-Triples, RDF/XML, TriG, N-Quads) breaks a
+     * tie. When nothing matches, the answer is JSON-LD in the LWS profile, the one representation
+     * lws10-core requires — the fallback this server has always had, rather than a {@code 406}.
+     * {@code application/lws+json}, the earlier drafts' media type, is answered under its own name
+     * only when a client ranks it strictly above JSON-LD.
      *
-     * <p>The profile is named in the response only for an RDF media type ({@code application/ld+json}
-     * and the serializations above): {@code application/lws+json} is the profile's own form and
-     * {@code application/json} defines no parameters, so a range asking for the profile on either
-     * matches it but the {@code Content-Type} stays bare.
+     * <p>JSON-LD is always answered with the profile named ({@code application/ld+json;profile=
+     * "https://www.w3.org/ns/lws/v1"}): servers "MUST set the Content-Type response header to the
+     * media type of the selected representation, including any profile parameter", and that document
+     * is the profile's own form. Another RDF media type names the profile when a range asking for it
+     * selected it. {@code application/lws+json} and {@code application/json} define no parameters, so
+     * their {@code Content-Type} stays bare.
      */
     public static ContainerVariant negotiateContainer(String acceptHeader) {
         if (acceptHeader == null || acceptHeader.isBlank()) {
-            return LWS_JSON_CONTAINER;
+            return JSONLD_CONTAINER;
         }
         List<AcceptItem> items = parseAccept(acceptHeader);
         double lws = containerOffer(LWS_JSON, items).q();
@@ -394,11 +445,11 @@ public final class RdfFormats {
         if (bestRdfOffer != null && bestRdfOffer.q() > json) {
             return new ContainerVariant(bestRdf.mediaType(), bestRdf, bestRdfOffer.profile());
         }
-        if (json <= 0.0 || lws == json) {
-            return LWS_JSON_CONTAINER;
+        if (json <= 0.0 || ld.q() == json) {
+            return JSONLD_CONTAINER;
         }
-        if (ld.q() == json) {
-            return new ContainerVariant(JSONLD, null, ld.profile());
+        if (lws == json) {
+            return new ContainerVariant(LWS_JSON, null, false);
         }
         return new ContainerVariant("application/json", null, false);
     }

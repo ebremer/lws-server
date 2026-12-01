@@ -85,7 +85,7 @@ class ContainerPaginationTest {
         // 5 members, page size 2 => 3 pages.
         HttpResponse<String> page1 = send("GET", "/pag/", null);
         assertEquals(200, page1.statusCode());
-        assertTrue(page1.headers().firstValue("Content-Type").orElse("").startsWith("application/lws+json"));
+        assertTrue(page1.headers().firstValue("Content-Type").orElse("").startsWith("application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\""));
         JsonObject doc1 = parse(page1.body());
         assertEquals(5, doc1.getInt("totalItems")); // full membership
         assertEquals(2, doc1.getJsonArray("items").size()); // current page only

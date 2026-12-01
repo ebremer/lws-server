@@ -447,7 +447,7 @@ class SearchIndexTest {
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, r.statusCode(), url + " -> " + r.statusCode() + " " + r.body());
-            assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("application/lws+json"),
+            assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\""),
                     "Content-Type was " + r.headers().firstValue("Content-Type"));
             return Json.createReader(new StringReader(r.body())).readObject();
         } catch (Exception e) {
@@ -468,7 +468,8 @@ class SearchIndexTest {
     private static JsonObject query(String filter) throws Exception {
         HttpResponse<String> r = rawQuery("application/lws-query+json", filter, null);
         assertEquals(200, r.statusCode(), filter + " -> " + r.statusCode() + " " + r.body());
-        assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("application/lws+json"));
+        // The default ContainerPage is JSON-LD in the LWS profile (lws10-index since 23 November 2026).
+        assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\""));
         return Json.createReader(new StringReader(r.body())).readObject();
     }
 

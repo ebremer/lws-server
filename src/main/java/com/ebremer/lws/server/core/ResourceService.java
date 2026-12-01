@@ -57,8 +57,8 @@ public final class ResourceService {
      * resource, and — for containers — the members this client may see.
      *
      * <p>A container's {@code rdf} is {@code null}: every representation of a container, its RDF
-     * ones included, is rendered by the HTTP layer from one page of its {@code application/lws+json}
-     * listing, and building a model of the whole membership here was a full model allocated and
+     * ones included, is rendered by the HTTP layer from one page of its JSON-LD listing (in the LWS
+     * profile), and building a model of the whole membership here was a full model allocated and
      * discarded per listing (finding M23).
      *
      * <p>{@code children} carries bare {@link ResourceRegistry.ChildRef}s — an IRI and whether it is

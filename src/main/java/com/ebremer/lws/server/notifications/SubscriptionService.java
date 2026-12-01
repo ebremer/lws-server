@@ -298,7 +298,7 @@ public final class SubscriptionService {
     }
 
     /**
-     * The current state of a subscription as {@code application/lws+json}: what a successful
+     * The current state of a subscription as JSON-LD in the LWS profile: what a successful
      * creation returns and what {@code GET} on the subscription resource returns
      * (lws10-notifications-webhook). {@code type} and {@code subscription} are the fields the suite
      * requires; {@code expires} is included whenever the subscription has one — which, under

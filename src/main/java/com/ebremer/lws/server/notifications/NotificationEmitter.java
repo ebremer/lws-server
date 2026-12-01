@@ -31,8 +31,8 @@ import com.ebremer.lws.server.vocab.LWS;
  * Turns {@link ResourceEvent}s into LWS notifications and dispatches them to every subscription that
  * covers the resource and whose subscriber is authorized to read it.
  *
- * <p>A notification is the lws10-core Notification Data Model: an {@code application/lws+json}
- * envelope of type {@code Notification} carrying the {@code storage} it concerns and one Activity
+ * <p>A notification is the lws10-core Notification Data Model: a JSON-LD envelope in the LWS profile,
+ * of type {@code Notification}, carrying the {@code storage} it concerns and one Activity
  * Streams 2.0 {@code activity} — {@code Create}, {@code Update} or {@code Delete} — whose
  * {@code type} and whose {@code object}'s {@code type} are arrays, whose {@code published} is an
  * RFC 3339 timestamp, and which names the container the resource was added to ({@code target}, on a
@@ -49,8 +49,12 @@ import com.ebremer.lws.server.vocab.LWS;
 public final class NotificationEmitter implements ResourceEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationEmitter.class);
-    /** Notification deliveries are {@code application/lws+json} (lws10-notifications-webhook). */
-    private static final String CONTENT_TYPE = "application/lws+json";
+    /**
+     * A delivery's body "MUST use the application/ld+json; profile="https://www.w3.org/ns/lws/v1"
+     * media type and conform to the LWS profile" (lws10-notifications-webhook, since the editor's draft
+     * of 23 November 2026; it was {@code application/lws+json}).
+     */
+    private static final String CONTENT_TYPE = com.ebremer.lws.server.rdf.RdfFormats.LWS_JSONLD;
     /** The envelope's context: the LWS context first, then Activity Streams (lws10-core). */
     private static final String ACTIVITY_STREAMS_CONTEXT = "https://www.w3.org/ns/activitystreams";
 

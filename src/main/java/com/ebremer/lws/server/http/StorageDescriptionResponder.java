@@ -16,9 +16,10 @@ import com.ebremer.lws.server.rdf.RdfIO;
  * storage URI itself (the root container's URI, when the client does not ask for a container
  * representation) and {@code <system-prefix>/storage-description}.
  *
- * <p>The canonical representation is {@code application/lws+cid} (lws10-core, Storage Description
- * Representation). The same JSON document is sent as {@code application/ld+json} or
- * {@code application/json} to a client that ranks one of those higher, and an RDF serialization is
+ * <p>The canonical representation is {@code application/cid} (lws10-core, Storage Description
+ * Representation, since the draft of 23 November 2026; w3c/lws-protocol#306). The same JSON document
+ * is sent as {@code application/lws+cid} (the earlier drafts' media type), {@code application/ld+json}
+ * or {@code application/json} to a client that ranks one of those higher, and an RDF serialization is
  * sent to one that ranks that higher still. The description is public: it is how a client learns
  * where the root container is and which authorization server to ask, which it needs before it can
  * authenticate at all.
@@ -88,7 +89,8 @@ public final class StorageDescriptionResponder {
         if (accept == null || accept.isBlank()) {
             return false;
         }
-        double json = Math.max(RdfFormats.quality(RdfFormats.LWS_CID, accept),
+        double json = Math.max(Math.max(RdfFormats.quality(RdfFormats.CID, accept),
+                RdfFormats.quality(RdfFormats.LWS_CID, accept)),
                 Math.max(RdfFormats.quality(RdfFormats.JSONLD, accept),
                         Math.max(RdfFormats.quality("application/json", accept),
                                 RdfFormats.quality(RdfFormats.LWS_JSON, accept))));
@@ -101,19 +103,25 @@ public final class StorageDescriptionResponder {
     }
 
     /**
-     * {@code application/lws+cid} unless the client ranks {@code application/ld+json} or
-     * {@code application/json} strictly higher; the body is the same JSON document either way.
+     * {@code application/cid} unless the client ranks {@code application/lws+cid},
+     * {@code application/ld+json} or {@code application/json} strictly higher; the body is the same
+     * JSON document either way.
      */
     private static String jsonContentType(String accept) {
         if (accept == null || accept.isBlank()) {
-            return RdfFormats.LWS_CID;
+            return RdfFormats.CID;
         }
-        double cid = RdfFormats.quality(RdfFormats.LWS_CID, accept);
+        double cid = RdfFormats.quality(RdfFormats.CID, accept);
+        double legacy = RdfFormats.quality(RdfFormats.LWS_CID, accept);
         double ld = RdfFormats.quality(RdfFormats.JSONLD, accept);
         double json = RdfFormats.quality("application/json", accept);
-        if (cid >= ld && cid >= json) {
+        double max = Math.max(Math.max(cid, legacy), Math.max(ld, json));
+        if (max <= 0.0 || cid == max) {
+            return RdfFormats.CID;
+        }
+        if (legacy == max) {
             return RdfFormats.LWS_CID;
         }
-        return ld >= json ? RdfFormats.JSONLD : "application/json";
+        return ld == max ? RdfFormats.JSONLD : "application/json";
     }
 }

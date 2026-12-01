@@ -62,7 +62,7 @@ The server listens on the port in `lws.base-uri` (default `http://localhost:8080
 In open mode (`lws.dev.open=true`) no credential is needed:
 
 ```bash
-# the storage URI answers with the storage description (application/lws+cid)
+# the storage URI answers with the storage description (application/cid)
 curl http://localhost:8080/
 
 # create an RDF resource in the root container
@@ -73,7 +73,7 @@ curl -i -X POST -H 'Content-Type: text/turtle' -H 'Slug: greeting' \
 curl -H 'Accept: application/ld+json' http://localhost:8080/greeting
 
 # list the root container instead of describing the storage
-curl -H 'Accept: application/lws+json' http://localhost:8080/
+curl -H 'Accept: application/ld+json; profile="https://www.w3.org/ns/lws/v1"' http://localhost:8080/
 
 # create a container, add a resource, then patch it with SPARQL Update
 curl -X PUT -H 'Link: <http://www.w3.org/ns/ldp#Container>; rel="type"' http://localhost:8080/box/
@@ -132,7 +132,7 @@ curl -s http://localhost:8080/.lws/token \
 # {"access_token":"eyJ...","issued_token_type":"urn:ietf:params:oauth:token-type:access_token",
 #  "token_type":"Bearer","expires_in":300}
 
-curl -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Accept: application/lws+json' http://localhost:8080/
+curl -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Accept: application/ld+json; profile="https://www.w3.org/ns/lws/v1"' http://localhost:8080/
 ```
 
 Presenting the credential itself as `Authorization: Bearer <credential>` also works while

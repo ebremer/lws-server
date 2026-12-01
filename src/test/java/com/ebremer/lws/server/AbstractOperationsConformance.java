@@ -23,7 +23,7 @@ import org.junit.jupiter.api.TestInstance;
 
 /**
  * Conformance tests for the lws10-core operations and processes that are HTTP-observable: the
- * lws+json container representation and its content negotiation, byte-range requests, conditional
+ * JSON-LD container representation in the LWS profile and its content negotiation, byte-range requests, conditional
  * PUT (428/412), the metadata Link relations (rel="up"/"linkset"), the linkset metadata resource
  * (read, OPTIONS, conditional PATCH/PUT), linkset removal on delete, and RFC 9457 problem+json.
  *
@@ -174,7 +174,10 @@ abstract class AbstractOperationsConformance {
 
         HttpResponse<String> json = send("GET", "/cnt/", null);
         assertEquals(200, json.statusCode());
-        assertTrue(json.headers().firstValue("Content-Type").orElse("").startsWith("application/lws+json"));
+        // JSON-LD in the LWS profile, profile named (lws10-core since 23 November 2026, #307).
+        assertTrue(json.headers().firstValue("Content-Type").orElse("")
+                .startsWith("application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\""),
+                json.headers().firstValue("Content-Type").orElse(""));
         JsonObject doc = parse(json.body());
         assertEquals("Container", doc.getString("type"));
         assertEquals(baseUrl + "/cnt/", doc.getString("id"));
@@ -182,15 +185,25 @@ abstract class AbstractOperationsConformance {
         JsonObject item = doc.getJsonArray("items").getJsonObject(0);
         assertEquals(baseUrl + "/cnt/note.txt", item.getString("id"));
         assertEquals("DataResource", item.getString("type"));
-        // `format` — `mediaType` until the drafts of 21 August 2026 — is a MUST for DataResources.
-        assertEquals("text/plain", item.getString("format"));
+        // A data resource's description "MUST also include: representations" (since 23 November 2026,
+        // #277): the representation in the media type it was created with, with its format (MUST) and
+        // size (SHOULD). Until then `format` and `size` were the member's own (`format` was
+        // `mediaType` until the drafts of 21 August 2026).
+        jakarta.json.JsonArray representations = item.getJsonArray("representations");
+        assertEquals(1, representations.size());
+        assertEquals("text/plain", representations.getJsonObject(0).getString("format"));
+        assertEquals(8, representations.getJsonObject(0).getJsonNumber("size").longValue());
+        assertFalse(item.containsKey("format"));
+        assertFalse(item.containsKey("size"));
         assertFalse(item.containsKey("mediaType"));
-        assertEquals(8, item.getJsonNumber("size").longValue());
         assertTrue(item.containsKey("modified"));
 
-        // The Content-Type is echoed across the JSON family (same body); text/turtle yields RDF.
+        // The Content-Type is echoed across the JSON family (same body), application/lws+json (the
+        // earlier drafts' media type) included; text/turtle yields RDF.
         assertTrue(send("GET", "/cnt/", null, "Accept", "application/json").headers()
                 .firstValue("Content-Type").orElse("").startsWith("application/json"));
+        assertTrue(send("GET", "/cnt/", null, "Accept", "application/lws+json").headers()
+                .firstValue("Content-Type").orElse("").startsWith("application/lws+json"));
         assertTrue(send("GET", "/cnt/", null, "Accept", "application/ld+json").headers()
                 .firstValue("Content-Type").orElse("").startsWith("application/ld+json"));
         HttpResponse<String> turtle = send("GET", "/cnt/", null, "Accept", "text/turtle");
@@ -353,7 +366,8 @@ abstract class AbstractOperationsConformance {
 
     /**
      * The storage description is a controlled identifier document served as
-     * {@code application/lws+cid} (lws10-core, Discovery), with the mandatory {@code StorageRoot}
+     * {@code application/cid} (lws10-core, Discovery, since 23 November 2026; it was
+     * {@code application/lws+cid}), with the mandatory {@code StorageRoot}
      * service; and the storage URI — this server's root container URI — answers with it unless
      * the client asks for a container representation.
      */
@@ -361,7 +375,7 @@ abstract class AbstractOperationsConformance {
     void storageDescriptionIsACidDocumentAtTheStorageUri() throws Exception {
         HttpResponse<String> r = send("GET", "/.lws/storage-description", null);
         assertEquals(200, r.statusCode());
-        assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("application/lws+cid"));
+        assertTrue(r.headers().firstValue("Content-Type").orElse("").startsWith("application/cid"));
         JsonObject doc = parse(r.body());
         assertEquals("Storage", doc.getString("type"));
         assertEquals(baseUrl + "/", doc.getString("id"));
@@ -385,14 +399,17 @@ abstract class AbstractOperationsConformance {
         // The storage URI dereferences to the same document, by default and on request...
         HttpResponse<String> storage = send("GET", "/", null);
         assertEquals(200, storage.statusCode());
-        assertTrue(storage.headers().firstValue("Content-Type").orElse("").startsWith("application/lws+cid"),
+        assertTrue(storage.headers().firstValue("Content-Type").orElse("").startsWith("application/cid"),
                 storage.headers().toString());
         assertEquals(doc, parse(storage.body()));
-        assertTrue(ct("/", "application/lws+cid").startsWith("application/lws+cid"));
+        assertTrue(ct("/", "application/cid").startsWith("application/cid"));
+        assertTrue(ct("/", "application/lws+cid").startsWith("application/lws+cid"),
+                "the earlier drafts' media type, asked for by name");
         // ...and to the root container when a container representation is what the client asks for.
+        String inProfile = "application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\"";
+        assertTrue(ct("/", inProfile).startsWith(inProfile));
+        assertEquals("Container", parse(send("GET", "/", null, "Accept", inProfile).body()).getString("type"));
         assertTrue(ct("/", "application/lws+json").startsWith("application/lws+json"));
-        assertEquals("Container", parse(send("GET", "/", null, "Accept", "application/lws+json").body())
-                .getString("type"));
         assertTrue(ct("/", "text/turtle").startsWith("text/turtle"));
 
         // Other representations stay available via negotiation, the same JSON under another name.
