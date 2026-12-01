@@ -143,15 +143,16 @@ public final class JsonLdSecurity {
     /**
      * Contexts bundled with the server, by URL, and the classpath resource each is read from.
      *
-     * <p>{@code lws/v1} is the LWS vocabulary's context, which every {@code application/lws+json}
-     * document names and which lws10-core's LWS profile reads those documents with. Its URL still
-     * answers 404, so the file is the Working Group's CI build of {@code lws10-vocab/vocabulary.yml},
-     * as published at {@code https://w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld}
-     * after w3c/lws-protocol 9a08ff6 (19 October 2026), unmodified (sha256
-     * {@code b2dda589fea8bb68cdd8f741c46f60e0f439dd303d6765a94498031b18033e50}) — the same file the
+     * <p>{@code lws/v1} is the LWS vocabulary's context, which every LWS JSON-LD document names and
+     * which lws10-core's LWS profile is defined by. Its URL still answers 404, so the file is the
+     * Working Group's CI build of {@code lws10-vocab/vocabulary.yml}, as published at
+     * {@code https://w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld} after
+     * w3c/lws-protocol 81768d3 (30 November 2026, Last-Modified 17:15 GMT; it defines a data
+     * resource's {@code representations}, w3c/lws-protocol#277), unmodified (sha256
+     * {@code e9cbd524866c0434cea8249681cb498a0b162809946b8bb25117dd7bcc8ac9e0}) — the same file the
      * Touchstone harness bundles and the Working Group checks its tabbed examples with. Replace it
      * byte for byte when the vocabulary changes; a hand-edited copy would let this server's RDF and a
-     * client's reading of the same lws+json disagree.
+     * client's reading of the same document disagree.
      *
      * <p>Bundling it makes documents that name the LWS context parse where they used to be refused
      * (the URL was never fetchable, and is not fetched now). It is {@code @protected} and scopes
@@ -201,7 +202,7 @@ public final class JsonLdSecurity {
             // says: nothing is fetched, so none of the reasons for refusing a remote context apply.
             // The CID v1 context is the one every controlled identifier document — and so every LWS
             // storage description and subject document — starts with; the LWS v1 context is the one
-            // every application/lws+json document names, and the one a container's RDF is derived
+            // every LWS JSON-LD document names, and the one a container's RDF is derived
             // with (see LwsJsonContainers), on a read path where nothing may be fetched.
             Document bundled = bundled(url);
             if (bundled != null) {

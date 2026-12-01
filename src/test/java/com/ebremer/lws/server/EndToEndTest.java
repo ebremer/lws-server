@@ -180,15 +180,15 @@ class EndToEndTest {
                 "anonymous subscription creation is refused by default");
 
         String token = DidKeyTool.mint(null, 3600, baseUrl).token();
-        // The request is application/lws+json (lws10-core, Subscriptions).
-        HttpResponse<String> created = send("POST", "/.lws/subscriptions", "application/lws+json", json,
+        // The request uses JSON-LD in the LWS profile (lws10-core, Subscriptions, since 23 November 2026).
+        HttpResponse<String> created = send("POST", "/.lws/subscriptions", "application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\"", json,
                 "Authorization", "Bearer " + token);
         assertEquals(201, created.statusCode());
         String location = created.headers().firstValue("Location").orElse(null);
         assertNotNull(location);
         // ...and so is the response, carrying the subscription type, its URL and the expiry the
         // server applied (lws10-notifications-webhook).
-        assertTrue(created.headers().firstValue("Content-Type").orElse("").startsWith("application/lws+json"));
+        assertTrue(created.headers().firstValue("Content-Type").orElse("").startsWith("application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\""));
         jakarta.json.JsonObject response = jakarta.json.Json.createReader(
                 new java.io.StringReader(created.body())).readObject();
         assertEquals("WebhookSubscription", response.getString("type"));

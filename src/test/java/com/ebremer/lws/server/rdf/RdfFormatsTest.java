@@ -233,22 +233,40 @@ class RdfFormatsTest {
      */
     @Test
     void jsonFamilyContentTypeEchoesTheHighestQualityJsonType() {
-        assertEquals("application/lws+json", RdfFormats.jsonFamilyContentType(null));
-        assertEquals("application/lws+json", RdfFormats.jsonFamilyContentType(""));
-        assertEquals("application/lws+json", RdfFormats.jsonFamilyContentType("*/*"),
-                "lws+json is the canonical name and wins the wildcard");
-        assertEquals("application/lws+json", RdfFormats.jsonFamilyContentType("text/turtle"),
+        assertEquals(RdfFormats.LWS_JSONLD, RdfFormats.jsonFamilyContentType(null));
+        assertEquals(RdfFormats.LWS_JSONLD, RdfFormats.jsonFamilyContentType(""));
+        assertEquals(RdfFormats.LWS_JSONLD, RdfFormats.jsonFamilyContentType("*/*"),
+                "JSON-LD in the LWS profile is the canonical name and wins the wildcard");
+        assertEquals(RdfFormats.LWS_JSONLD, RdfFormats.jsonFamilyContentType("text/turtle"),
                 "no JSON type asked for at all still answers the canonical name");
-        assertEquals("application/lws+json",
-                RdfFormats.jsonFamilyContentType("application/json, application/lws+json"),
-                "lws+json wins a tie");
+        assertEquals(RdfFormats.LWS_JSONLD,
+                RdfFormats.jsonFamilyContentType("application/lws+json, application/ld+json"),
+                "JSON-LD wins a tie");
+        assertEquals(RdfFormats.LWS_JSONLD, RdfFormats.jsonFamilyContentType("application/ld+json"),
+                "named with its profile, which it is in, though the range did not ask for it");
+        assertEquals(RdfFormats.LWS_JSONLD, RdfFormats.jsonFamilyContentType(RdfFormats.JSONLD + IN_PROFILE));
 
         assertEquals("application/json", RdfFormats.jsonFamilyContentType("application/json"));
-        assertEquals(RdfFormats.JSONLD, RdfFormats.jsonFamilyContentType("application/ld+json"));
+        assertEquals(RdfFormats.LWS_JSON, RdfFormats.jsonFamilyContentType("application/lws+json"),
+                "the earlier drafts' media type, asked for by name, is answered by name");
+        assertEquals(RdfFormats.LWS_JSON,
+                RdfFormats.jsonFamilyContentType("application/json, application/lws+json"),
+                "lws+json wins a tie with plain JSON");
         assertEquals("application/json",
                 RdfFormats.jsonFamilyContentType("application/ld+json;q=0.5, application/json;q=0.9"));
-        assertEquals(RdfFormats.JSONLD,
+        assertEquals(RdfFormats.LWS_JSONLD,
                 RdfFormats.jsonFamilyContentType("application/lws+json;q=0.1, application/ld+json;q=0.2"));
+    }
+
+    /** How much a client wants any form of an LWS JSON document: what a search answers 406 on. */
+    @Test
+    void jsonFamilyQualityCountsJsonLdInTheProfile() {
+        assertEquals(1.0, RdfFormats.jsonFamilyQuality(null));
+        assertEquals(0.1, RdfFormats.jsonFamilyQuality("image/png, " + RdfFormats.JSONLD + IN_PROFILE + ";q=0.1"));
+        assertEquals(0.0, RdfFormats.jsonFamilyQuality("image/png"));
+        assertEquals(0.0, RdfFormats.jsonFamilyQuality(RdfFormats.JSONLD + ";profile=\"https://example.org/other\""),
+                "a document in the LWS profile is in no other");
+        assertEquals(0.5, RdfFormats.jsonFamilyQuality("application/lws+json;q=0.5"));
     }
 
     // ----- containers: the LWS profile -----
@@ -261,22 +279,28 @@ class RdfFormatsTest {
     }
 
     /**
-     * lws10-core: "Servers MUST honor requests for application/lws+json on containers". With no
-     * preference, a wildcard, or nothing this server can produce, that is the answer, and it never
-     * names a profile; ld+json and json are still served, as the same document.
+     * lws10-core (since 23 November 2026): "Servers MUST honor requests for application/ld+json;
+     * profile="https://www.w3.org/ns/lws/v1" on containers, and MUST set the Content-Type response
+     * header to the media type of the selected representation, including any profile parameter".
+     * With no preference, a wildcard, or nothing this server can produce, that is the answer, and it
+     * names the profile; application/lws+json (the earlier drafts' media type) and application/json
+     * are still served, as the same document, to a client that asks for them above JSON-LD.
      */
     @Test
-    void aContainerIsLwsJsonUnlessSomethingElseIsPreferred() {
-        for (String accept : new String[] {null, "", "*/*", "application/lws+json", "text/html",
-                "application/json, application/lws+json", "image/png;q=0.9, application/lws+json;q=0.5"}) {
+    void aContainerIsJsonLdInTheLwsProfileUnlessSomethingElseIsPreferred() {
+        for (String accept : new String[] {null, "", "*/*", "application/ld+json", "text/html",
+                RdfFormats.JSONLD + IN_PROFILE, "application/json, application/ld+json",
+                "application/lws+json, application/ld+json", "image/png;q=0.9, application/ld+json;q=0.5"}) {
             RdfFormats.ContainerVariant v = container(accept);
-            assertEquals(RdfFormats.LWS_JSON, v.mediaType(), String.valueOf(accept));
+            assertEquals(RdfFormats.JSONLD, v.mediaType(), String.valueOf(accept));
             assertFalse(v.isRdf(), String.valueOf(accept));
-            assertFalse(v.profile(), String.valueOf(accept));
-            assertEquals(RdfFormats.LWS_JSON, v.contentType());
+            assertTrue(v.profile(), String.valueOf(accept));
+            assertEquals(RdfFormats.LWS_JSONLD, v.contentType());
             assertEquals(RdfFormats.LWS_JSON_VARIANT, v.variantToken());
         }
-        assertEquals(RdfFormats.JSONLD, container("application/ld+json").contentType());
+        assertEquals(RdfFormats.LWS_JSON, container("application/lws+json").contentType(),
+                "the earlier drafts' media type, asked for by name, is answered by name");
+        assertEquals(RdfFormats.LWS_JSON_VARIANT, container("application/lws+json").variantToken());
         assertEquals("application/json", container("application/json").contentType());
         assertEquals(RdfFormats.TURTLE, container("text/turtle").contentType(),
                 "a client that did not ask for the profile is not told about it");
@@ -340,7 +364,7 @@ class RdfFormatsTest {
                 .mediaType());
         assertEquals(RdfFormats.LWS_JSON, container("application/lws+json;q=0.9, text/turtle" + IN_PROFILE + ";q=0.5")
                 .mediaType());
-        assertEquals(RdfFormats.LWS_JSON, container("text/turtle" + IN_PROFILE + ";Q=0").mediaType(),
+        assertEquals(RdfFormats.JSONLD, container("text/turtle" + IN_PROFILE + ";Q=0").mediaType(),
                 "a refused profile variant is refused");
         assertEquals(RdfFormats.NTRIPLES, container("text/turtle" + IN_PROFILE + ";q=0.4, "
                 + RdfFormats.NTRIPLES + IN_PROFILE + ";q=0.6").mediaType());
@@ -357,12 +381,12 @@ class RdfFormatsTest {
      */
     @Test
     void aRangeNamingAnotherProfileMatchesNothing() {
-        assertEquals(RdfFormats.LWS_JSON, container("text/turtle;profile=\"https://example.org/other\"").mediaType());
-        assertEquals(RdfFormats.LWS_JSON, container("application/ld+json;profile=\"https://example.org/other\"")
+        assertEquals(RdfFormats.JSONLD, container("text/turtle;profile=\"https://example.org/other\"").mediaType());
+        assertEquals(RdfFormats.JSONLD, container("application/ld+json;profile=\"https://example.org/other\"")
                 .mediaType());
-        assertEquals(RdfFormats.LWS_JSON, container("text/turtle;profile=\"https://www.w3.org/ns/LWS/v1\"")
+        assertEquals(RdfFormats.JSONLD, container("text/turtle;profile=\"https://www.w3.org/ns/LWS/v1\"")
                 .mediaType());
-        assertEquals(RdfFormats.LWS_JSON, container("text/turtle;profile=\"\"").mediaType(),
+        assertEquals(RdfFormats.JSONLD, container("text/turtle;profile=\"\"").mediaType(),
                 "a profile parameter that names nothing names no profile this server produces");
         RdfFormats.ContainerVariant v = container("text/turtle;profile=\"https://example.org/other\", "
                 + RdfFormats.NTRIPLES + ";q=0.1");
@@ -385,8 +409,8 @@ class RdfFormatsTest {
     }
 
     /**
-     * lws+json is the profile's own form and application/json has no parameters, so a range asking
-     * for the profile on either matches it, without naming the profile back.
+     * application/lws+json and application/json define no parameters, so a range asking for the
+     * profile on either matches it, without naming the profile back; JSON-LD always names it.
      */
     @Test
     void theProfileIsNamedOnlyOnRdfMediaTypes() {
@@ -394,14 +418,17 @@ class RdfFormatsTest {
         assertEquals(RdfFormats.LWS_JSON, lws.contentType());
         RdfFormats.ContainerVariant json = container("application/json" + IN_PROFILE);
         assertEquals("application/json", json.contentType());
-        assertEquals(RdfFormats.LWS_JSON, container("application/lws+json, application/ld+json" + IN_PROFILE)
-                .contentType(), "lws+json still wins a tie");
+        assertEquals(RdfFormats.LWS_JSONLD, container("application/lws+json, application/ld+json" + IN_PROFILE)
+                .contentType(), "JSON-LD wins a tie");
+        assertEquals(RdfFormats.LWS_JSONLD, container("application/ld+json").contentType(),
+                "JSON-LD is the profile's own form, so it is always named");
     }
 
     /**
-     * Everything that is not a container is in no profile, so the plain negotiations do not count a
-     * range carrying a profile parameter: a data resource, the storage description, a subscription
-     * and a search result never claim the profile, and are never selected by it.
+     * A data resource and the storage description are in no profile, so the plain negotiations do not
+     * count a range carrying a profile parameter: they never claim the profile, and are never selected
+     * by it. A subscription and a search result are JSON-LD in the LWS profile since the drafts of 23
+     * November 2026, so their negotiation does.
      */
     @Test
     void thePlainNegotiationsIgnoreRangesThatAskForAProfile() {
@@ -411,7 +438,7 @@ class RdfFormatsTest {
                 + RdfFormats.NTRIPLES + ";q=0.2"));
         assertEquals(0.0, RdfFormats.quality(RdfFormats.JSONLD, RdfFormats.JSONLD + IN_PROFILE));
         assertEquals(0.5, RdfFormats.quality(RdfFormats.JSONLD, RdfFormats.JSONLD + IN_PROFILE + ", */*;q=0.5"));
-        assertEquals(RdfFormats.LWS_JSON, RdfFormats.jsonFamilyContentType(RdfFormats.JSONLD + IN_PROFILE));
+        assertEquals(RdfFormats.LWS_JSONLD, RdfFormats.jsonFamilyContentType(RdfFormats.JSONLD + IN_PROFILE));
         assertFalse(RdfFormats.prefersRdf("text/turtle" + IN_PROFILE));
     }
 
@@ -431,6 +458,10 @@ class RdfFormatsTest {
                 "application/lws+cid;q=0.5, text/turtle;profile=\"https://example.org/other\""));
         assertTrue(RdfFormats.prefersStorageDescription(null));
         assertTrue(RdfFormats.prefersStorageDescription("*/*"));
+        // application/cid, the description's media type since 23 November 2026, counts as lws+cid did.
+        assertTrue(RdfFormats.prefersStorageDescription(RdfFormats.CID));
+        assertFalse(RdfFormats.prefersStorageDescription(RdfFormats.CID + ";q=0.5, text/turtle" + IN_PROFILE));
+        assertTrue(RdfFormats.prefersStorageDescription(RdfFormats.CID + ", " + RdfFormats.JSONLD + IN_PROFILE + ";q=0.5"));
     }
 
     // ----- variant tokens -----

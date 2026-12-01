@@ -274,7 +274,9 @@ class AccessGrantsTest {
             assertTrue(item != null, doc.toString());
             assertEquals(Json.createArrayBuilder().add("DataResource").add("AccessGrant").build(),
                     item.getJsonArray("type"));
-            assertEquals("application/lws+json", item.getString("format"));
+            // One representation, JSON-LD in the LWS profile (#277 and #307, 23 November 2026).
+            assertEquals("application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\"",
+                    item.getJsonArray("representations").getJsonObject(0).getString("format"));
         } finally {
             owner("DELETE", pathOf(grant), null, null);
         }

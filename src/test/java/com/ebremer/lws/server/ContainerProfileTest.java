@@ -43,14 +43,16 @@ import com.ebremer.lws.server.tools.DidKeyTool;
 
 /**
  * The LWS profile in container content negotiation (lws10-core, LWS Profile and Content
- * Negotiation, drafts of 19 October 2026), over real HTTP.
+ * Negotiation, drafts of 19 October and 23 November 2026), over real HTTP.
  *
- * <p>The rule: a client asks for a container in the LWS profile with the {@code profile} parameter
- * of an RDF media type; if the server selects that media type, the response "MUST be RDF isomorphic
- * to the application/lws+json representation" of the same container state and page, and its
- * {@code Content-Type} "MUST include the same profile parameter". The check here is the one the
- * definition gives: read each response as RDF by its own {@code Content-Type}, read the lws+json
- * response of the same page as JSON-LD with the bundled LWS context, and compare with
+ * <p>The rule: a container's representation is JSON-LD in the LWS profile,
+ * {@code application/ld+json;profile="https://www.w3.org/ns/lws/v1"} (it was
+ * {@code application/lws+json} until 23 November 2026); a client asks for it in another RDF media
+ * type with the {@code profile} parameter, and if the server selects that media type the response
+ * must be "RDF isomorphic to the JSON-LD representation in the LWS profile of the same container
+ * state and page", and its {@code Content-Type} "MUST include the same profile parameter". The check
+ * here is the one the definition gives: read each response as RDF by its own {@code Content-Type},
+ * read the JSON-LD response of the same page with the bundled LWS context, and compare with
  * {@link Model#isIsomorphicWith}. One test also states the expected triples outright, so the
  * comparison is not merely of the server with itself.
  *
@@ -120,15 +122,17 @@ class ContainerProfileTest {
 
     /**
      * Every RDF media type, asked for in the LWS profile and without it, on every page: the RDF is
-     * that of the lws+json representation of the same page, with the same pagination links, and the
-     * profile is named exactly when it was asked for.
+     * that of the JSON-LD representation in the LWS profile of the same page, with the same pagination
+     * links, and the profile is named when it was asked for — and always on JSON-LD, which is the
+     * profile's own form.
      */
     @Test
-    void everyRdfRepresentationIsIsomorphicToTheLwsJsonOfTheSamePage() throws Exception {
+    void everyRdfRepresentationIsIsomorphicToTheJsonLdOfTheSamePage() throws Exception {
         for (String path : List.of("/prof/", "/prof/?page=2", "/flat/")) {
-            HttpResponse<byte[]> json = get(path, "application/lws+json");
+            HttpResponse<byte[]> json = get(path, "application/ld+json" + IN_PROFILE);
             assertEquals(200, json.statusCode(), path);
-            assertEquals("application/lws+json", mediaType(json));
+            assertEquals("application/ld+json", mediaType(json));
+            assertTrue(namesTheLwsProfile(json), contentType(json));
             Model expected = rdfOf(json);
             assertTrue(expected.size() > 3, path);
             for (String type : RDF_TYPES) {
@@ -138,11 +142,12 @@ class ContainerProfileTest {
                     String what = path + " as " + accept;
                     assertEquals(200, r.statusCode(), what);
                     assertEquals(type, mediaType(r), what);
-                    assertEquals(profile, namesTheLwsProfile(r), what + ": " + contentType(r));
+                    assertEquals(profile || type.equals("application/ld+json"), namesTheLwsProfile(r),
+                            what + ": " + contentType(r));
                     assertTrue(r.headers().allValues("Vary").stream().anyMatch(v -> v.contains("Accept")), what);
                     assertEquals(pageLinks(json), pageLinks(r), what + " is paginated as the JSON is");
                     Model actual = rdfOf(r);
-                    assertTrue(actual.isIsomorphicWith(expected), () -> what + " is not the RDF of the lws+json:\n"
+                    assertTrue(actual.isIsomorphicWith(expected), () -> what + " is not the RDF of the JSON-LD:\n"
                             + RdfIO.writeString(actual, RDFFormat.NTRIPLES) + "\nexpected\n"
                             + RdfIO.writeString(expected, RDFFormat.NTRIPLES));
                 }
@@ -152,8 +157,9 @@ class ContainerProfileTest {
 
     /**
      * What the RDF says, stated outright: the container's type, its {@code totalItems} over the whole
-     * membership and its {@code items} on this page; each data resource's type, format, size and
-     * modified time; a declared type; and nothing the JSON does not say — no {@code lws:storage},
+     * membership and its {@code items} on this page; each data resource's type, modified time and
+     * representation (a blank node with the format and size, since the drafts of 23 November 2026,
+     * w3c/lws-protocol#277); a declared type; and nothing the JSON does not say — no {@code lws:storage},
      * no modified time on the container or on a contained container, which the LWS context does not
      * define for containers.
      */
@@ -182,13 +188,18 @@ class ContainerProfileTest {
             assertTrue(all.contains(c, items, member), member.getURI());
         }
         assertTrue(all.contains(note, RDF.type, all.createResource(LWS + "DataResource")));
-        assertTrue(all.contains(note, DCTerms.format, "text/plain"));
-        assertTrue(all.contains(note, all.createProperty("http://schema.org/size"),
+        Property representations = all.createProperty(LWS + "representations");
+        Resource noteRep = all.getRequiredProperty(note, representations).getResource();
+        assertTrue(noteRep.isAnon(), "a representation is a blank node");
+        assertTrue(all.contains(noteRep, DCTerms.format, "text/plain"));
+        assertTrue(all.contains(noteRep, all.createProperty("http://schema.org/size"),
                 all.createTypedLiteral("14", XSDDatatype.XSDlong)));
+        assertFalse(all.contains(note, DCTerms.format), "the format is the representation's, not the resource's");
         assertEquals(XSDDatatype.XSDdateTime.getURI(),
                 all.getRequiredProperty(note, DCTerms.modified).getLiteral().getDatatypeURI());
         assertTrue(all.contains(typed, RDF.type, all.createResource(CUSTOM_TYPE)), "the declared type");
-        assertTrue(all.contains(typed, DCTerms.format, "application/json"));
+        assertTrue(all.contains(all.getRequiredProperty(typed, representations).getResource(), DCTerms.format,
+                "application/json"));
         assertTrue(all.contains(inner, RDF.type, all.createResource(LWS + "Container")));
         assertFalse(all.contains(inner, DCTerms.modified), "modified is a DataResource term only");
     }
@@ -204,7 +215,7 @@ class ContainerProfileTest {
     void entityTagsDifferPerRepresentationAndPage() throws Exception {
         Map<String, String> tags = new HashMap<>();
         for (String path : List.of("/prof/", "/prof/?page=2")) {
-            for (String accept : List.of("application/lws+json", "text/turtle" + IN_PROFILE,
+            for (String accept : List.of("application/ld+json" + IN_PROFILE, "text/turtle" + IN_PROFILE,
                     "application/n-triples" + IN_PROFILE, "application/trig" + IN_PROFILE,
                     "application/n-quads" + IN_PROFILE, "application/rdf+xml")) {
                 tags.put(path + " " + accept, get(path, accept).headers().firstValue("ETag").orElseThrow());
@@ -212,7 +223,9 @@ class ContainerProfileTest {
         }
         assertEquals(tags.size(), new HashSet<>(tags.values()).size(), "a tag is shared: " + tags);
 
-        assertEquals(etag("/prof/", "application/lws+json"), etag("/prof/", "application/ld+json" + IN_PROFILE));
+        assertEquals(etag("/prof/", "application/lws+json"), etag("/prof/", "application/ld+json" + IN_PROFILE),
+                "application/lws+json, the earlier drafts' media type, is the same document");
+        assertEquals(etag("/prof/", "application/ld+json"), etag("/prof/", "application/ld+json" + IN_PROFILE));
         assertEquals(etag("/prof/", "text/turtle"), etag("/prof/", "text/turtle" + IN_PROFILE));
         assertEquals(etag("/flat/", "application/n-quads"), etag("/flat/", "application/n-quads" + IN_PROFILE));
         assertTrue(etag("/flat/", "application/n-quads").endsWith(".nq\""), etag("/flat/", "application/n-quads"));
@@ -230,7 +243,7 @@ class ContainerProfileTest {
 
         assertEquals(200, get("/prof/?page=2", "application/n-triples" + IN_PROFILE, "If-None-Match", tag)
                 .statusCode(), "N-Triples is another representation");
-        assertEquals(200, get("/prof/?page=2", "application/lws+json", "If-None-Match", tag).statusCode());
+        assertEquals(200, get("/prof/?page=2", "application/ld+json" + IN_PROFILE, "If-None-Match", tag).statusCode());
         assertEquals(200, get("/prof/", accept, "If-None-Match", tag).statusCode(), "page 1 is another page");
 
         String flat = etag("/flat/", accept);
@@ -240,16 +253,16 @@ class ContainerProfileTest {
     /** Past the last page there is nothing, in any representation. */
     @Test
     void pastTheLastPageIsNotFoundInEveryRepresentation() throws Exception {
-        for (String accept : List.of("application/lws+json", "text/turtle" + IN_PROFILE,
-                "application/ld+json" + IN_PROFILE, "application/n-quads")) {
+        for (String accept : List.of("application/ld+json", "text/turtle" + IN_PROFILE,
+                "application/ld+json" + IN_PROFILE, "application/lws+json", "application/n-quads")) {
             assertEquals(404, get("/prof/?page=3", accept).statusCode(), accept);
         }
     }
 
     /**
      * This server produces no profile but the LWS one, so a range naming another matches nothing
-     * and the container answers with lws+json, the representation it must always honour — and
-     * claims no profile.
+     * and the container answers with JSON-LD in the LWS profile, the representation it must always
+     * honour — claiming the LWS profile, and not the other.
      */
     @Test
     void anotherProfileIsNeitherSelectedNorClaimed() throws Exception {
@@ -257,8 +270,9 @@ class ContainerProfileTest {
                 "application/ld+json; profile=\"https://example.org/other\"")) {
             HttpResponse<byte[]> r = get("/prof/", accept);
             assertEquals(200, r.statusCode(), accept);
-            assertEquals("application/lws+json", mediaType(r), accept);
-            assertFalse(contentType(r).contains("profile"), contentType(r));
+            assertEquals("application/ld+json", mediaType(r), accept);
+            assertTrue(namesTheLwsProfile(r), contentType(r));
+            assertFalse(contentType(r).contains("example.org/other"), contentType(r));
         }
     }
 
@@ -275,37 +289,41 @@ class ContainerProfileTest {
         assertTrue(namesTheLwsProfile(turtle));
         Model root = rdfOf(turtle);
         assertTrue(root.contains(root.createResource(baseUrl + "/"), RDF.type, root.createResource(LWS + "Container")));
-        assertTrue(root.isIsomorphicWith(rdfOf(get("/", "application/lws+json"))));
+        assertTrue(root.isIsomorphicWith(rdfOf(get("/", "application/ld+json" + IN_PROFILE))));
 
         HttpResponse<byte[]> ld = get("/", "application/ld+json" + IN_PROFILE);
         assertEquals("application/ld+json", mediaType(ld));
         assertTrue(namesTheLwsProfile(ld));
         assertEquals("Container", json(ld).getString("type"));
 
-        assertEquals("application/lws+cid", mediaType(get("/", null)));
+        assertEquals("application/cid", mediaType(get("/", null)), "the description, under CID 1.0's media type");
+        assertEquals("application/lws+cid", mediaType(get("/", "application/lws+cid")),
+                "the earlier drafts' media type, asked for by name");
     }
 
     /**
      * The server-managed listings are containers too, and negotiate as one: the subscription list
-     * and the access-request endpoint answer in the LWS profile with the RDF of their lws+json. A
-     * subscription itself is not a container, so it never claims the profile.
+     * and the access-request endpoint answer in the LWS profile with the RDF of their JSON-LD, whose
+     * members' one representation is JSON-LD in the profile. A subscription itself is not a
+     * container, but its response "MUST use the application/ld+json; profile=... media type" since
+     * the drafts of 23 November 2026, so it names the profile too.
      */
     @Test
     void serverManagedListingsAreNegotiatedLikeContainers() throws Exception {
         HttpResponse<byte[]> sub = send("POST", "/.lws/subscriptions", "{\"type\":\"WebhookSubscription\","
                 + "\"topic\":\"" + baseUrl + "/prof/\",\"inbox\":\"https://8.8.8.8/notify\"}",
-                "Content-Type", "application/lws+json");
+                "Content-Type", "application/ld+json" + IN_PROFILE);
         assertEquals(201, sub.statusCode(), new String(sub.body(), StandardCharsets.UTF_8));
         String subscription = sub.headers().firstValue("Location").orElseThrow();
         HttpResponse<byte[]> request = send("POST", "/.lws/access-requests", "{ \"@context\":\"" + LWS_PROFILE
                 + "\", \"type\":[\"AccessRequest\"], \"storage\":\"" + baseUrl + "/\", \"access\":[{ \"type\":"
                 + "[\"AccessPolicy\"], \"action\":[\"read\"], \"assignee\":\"did:example:alice\", \"target\":{"
                 + " \"type\":\"StorageResource\", \"value\":[\"" + baseUrl + "/prof/\"] } }] }",
-                "Content-Type", "application/lws+json");
+                "Content-Type", "application/lws+json");  // the earlier drafts' media type, still accepted
         assertEquals(201, request.statusCode(), new String(request.body(), StandardCharsets.UTF_8));
 
         for (String path : List.of("/.lws/subscriptions", "/.lws/access-requests")) {
-            HttpResponse<byte[]> json = get(path, "application/lws+json");
+            HttpResponse<byte[]> json = get(path, "application/ld+json" + IN_PROFILE);
             assertEquals(200, json.statusCode(), path);
             assertEquals(1, json(json).getInt("totalItems"), path);
             Model expected = rdfOf(json);
@@ -324,7 +342,10 @@ class ContainerProfileTest {
             Resource member = turtle.listObjectsOfProperty(listing, turtle.createProperty(LWS + "items"))
                     .next().asResource();
             assertTrue(turtle.contains(member, RDF.type, turtle.createResource(LWS + "DataResource")), path);
-            assertTrue(turtle.contains(member, DCTerms.format, "application/lws+json"), path);
+            Resource representation = turtle.getRequiredProperty(member,
+                    turtle.createProperty(LWS + "representations")).getResource();
+            assertTrue(turtle.contains(representation, DCTerms.format, "application/ld+json" + IN_PROFILE.replace(" ", "")),
+                    path);
         }
         Model subscriptions = rdfOf(get("/.lws/subscriptions", "text/turtle"));
         assertTrue(subscriptions.contains(subscriptions.createResource(subscription), RDF.type,
@@ -332,26 +353,35 @@ class ContainerProfileTest {
 
         HttpResponse<byte[]> one = get(subscription.substring(baseUrl.length()), "application/ld+json" + IN_PROFILE);
         assertEquals(200, one.statusCode());
-        assertEquals("application/lws+json", mediaType(one), "a subscription is not in the LWS profile");
-        assertFalse(contentType(one).contains("profile"), contentType(one));
+        assertEquals("application/ld+json", mediaType(one));
+        assertTrue(namesTheLwsProfile(one), contentType(one));
+        assertEquals("application/lws+json", mediaType(get(subscription.substring(baseUrl.length()),
+                "application/lws+json")), "the earlier drafts' media type, asked for by name");
     }
 
     /**
      * A type search or type index result is "a synthetic result set, not a representation of a
-     * container" (lws10-index), so it is not in the LWS profile: asked for only in the profile, the
-     * index has nothing acceptable and says {@code 406}, and it never claims the profile.
+     * container" (lws10-index), but since the editor's draft of 23 November 2026 its default media
+     * type is JSON-LD in the LWS profile (it was {@code application/lws+json}): asked for in the
+     * profile, or as plain JSON-LD, it answers so and names the profile; asked for only in another
+     * profile it has nothing acceptable and says {@code 406}; asked for the earlier media type by
+     * name above JSON-LD, it answers under that name.
      */
     @Test
-    void searchResultsAreNotInTheLwsProfile() throws Exception {
-        assertEquals(406, get("/.lws/type-index", "application/ld+json" + IN_PROFILE).statusCode());
-        HttpResponse<byte[]> plain = get("/.lws/type-index", "application/ld+json");
-        assertEquals(200, plain.statusCode());
-        assertEquals("application/ld+json", mediaType(plain));
-        HttpResponse<byte[]> mixed = get("/.lws/type-index", "application/ld+json" + IN_PROFILE
-                + ", application/lws+json;q=0.5");
-        assertEquals(200, mixed.statusCode());
-        assertEquals("application/lws+json", mediaType(mixed));
-        assertFalse(contentType(mixed).contains("profile"));
+    void searchResultsAreInTheLwsProfile() throws Exception {
+        for (String accept : List.of("application/ld+json" + IN_PROFILE, "application/ld+json",
+                "application/ld+json" + IN_PROFILE + ", application/lws+json;q=0.5")) {
+            HttpResponse<byte[]> r = get("/.lws/type-index", accept);
+            assertEquals(200, r.statusCode(), accept);
+            assertEquals("application/ld+json", mediaType(r), accept);
+            assertTrue(namesTheLwsProfile(r), contentType(r));
+        }
+        assertEquals(406, get("/.lws/type-index", "application/ld+json; profile=\"https://example.org/other\"")
+                .statusCode());
+        HttpResponse<byte[]> legacy = get("/.lws/type-index", "application/lws+json, application/ld+json;q=0.5");
+        assertEquals(200, legacy.statusCode());
+        assertEquals("application/lws+json", mediaType(legacy));
+        assertFalse(contentType(legacy).contains("profile"));
     }
 
     // ----- helpers -----

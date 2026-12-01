@@ -21,8 +21,9 @@ import com.ebremer.lws.server.vocab.LWS;
  * {@code prev}, {@code next} and {@code last} links.
  *
  * <p>Every container, stored or server-managed, is sent in the representation
- * {@link RdfFormats#negotiateContainer} selects, through {@link #render}: the lws+json document as
- * {@code application/lws+json}, {@code application/ld+json} or {@code application/json}, or the RDF
+ * {@link RdfFormats#negotiateContainer} selects, through {@link #render}: the JSON-LD document in the
+ * LWS profile, as {@code application/ld+json;profile="https://www.w3.org/ns/lws/v1"} (or, for a client
+ * that asks for them above it, {@code application/lws+json} or {@code application/json}), or the RDF
  * that document encodes, read as JSON-LD with the bundled LWS context and written in the RDF syntax
  * asked for — with the LWS profile named in {@code Content-Type} when the client asked for it
  * (lws10-core, LWS Profile and Content Negotiation). One path for all of them is what keeps the RDF
@@ -72,12 +73,18 @@ final class LwsJsonContainers {
         }
     }
 
-    /** A member entry: a data resource of the given specific type, whose format is lws+json. */
+    /**
+     * A member entry: a data resource of the given specific type, whose one representation is JSON-LD
+     * in the LWS profile. Since the core draft of 23 November 2026 a data resource's media type is
+     * that of a representation, in a {@code representations} array the description of a data
+     * resource "MUST also include" (w3c/lws-protocol#277).
+     */
     static JsonObject member(String id, String specificType) {
         return Json.createObjectBuilder()
                 .add("id", id)
                 .add("type", Json.createArrayBuilder().add("DataResource").add(specificType))
-                .add("format", HttpSupport.LWS_JSON)
+                .add("representations", Json.createArrayBuilder()
+                        .add(Json.createObjectBuilder().add("format", HttpSupport.LWS_JSONLD)))
                 .build();
     }
 
@@ -113,15 +120,15 @@ final class LwsJsonContainers {
     }
 
     /**
-     * Render a container's {@code application/lws+json} document in the variant {@code variant}
+     * Render a container's JSON-LD document (in the LWS profile) in the variant {@code variant}
      * names.
      *
      * <p>The JSON variants are the document as it is. An RDF variant is the RDF the document
      * encodes, written in the selected syntax: {@link RdfIO#readLwsJson}, which resolves the LWS
      * context from the bundled copy, so an RDF read of a container — any client's, on every request —
      * never makes the server fetch anything. Deriving it from the same document rather than building
-     * a model beside it is what makes the RDF isomorphic to the lws+json representation "of the same
-     * container state and page", which the LWS profile requires: same page, same items, same
+     * a model beside it is what makes the RDF isomorphic to "the JSON-LD representation in the LWS
+     * profile of the same container state and page", which the LWS profile requires: same page, same items, same
      * {@code totalItems}, and nothing the JSON does not say.
      *
      * <p>Called once every store read the page needs has finished, so the JSON-LD processing holds

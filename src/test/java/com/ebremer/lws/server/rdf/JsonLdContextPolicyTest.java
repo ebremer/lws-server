@@ -143,7 +143,8 @@ class JsonLdContextPolicyTest {
         String container = """
                 {"@context":"https://www.w3.org/ns/lws/v1","id":"https://s.example/c/","type":"Container",
                  "totalItems":2,"items":[
-                   {"type":"DataResource","id":"https://s.example/c/a","format":"text/plain","size":8,
+                   {"type":"DataResource","id":"https://s.example/c/a",
+                    "representations":[{"format":"text/plain","size":8}],
                     "modified":"2026-10-19T12:00:00Z"},
                    {"type":"Container","id":"https://s.example/c/d/","modified":"2026-10-19T12:00:00Z"}]}
                 """;
@@ -159,14 +160,17 @@ class JsonLdContextPolicyTest {
             assertTrue(m.contains(c, m.createProperty(lws + "items"), a));
             assertTrue(m.contains(c, m.createProperty(lws + "totalItems"), m.createTypedLiteral(
                     "2", XSDDatatype.XSDinteger)));
-            assertTrue(m.contains(a, DCTerms.format, "text/plain"));
-            assertTrue(m.contains(a, m.createProperty("http://schema.org/size"),
+            // Since the context of 30 November 2026 a data resource's format and size are those of a
+            // representation, a blank node (w3c/lws-protocol#277).
+            Resource rep = m.getRequiredProperty(a, m.createProperty(lws + "representations")).getResource();
+            assertTrue(m.contains(rep, DCTerms.format, "text/plain"));
+            assertTrue(m.contains(rep, m.createProperty("http://schema.org/size"),
                     m.createTypedLiteral("8", XSDDatatype.XSDlong)));
             assertTrue(m.contains(a, DCTerms.modified,
                     m.createTypedLiteral("2026-10-19T12:00:00Z", XSDDatatype.XSDdateTime)));
             // The context scopes `modified` to a DataResource, so a contained container's is not RDF.
             assertFalse(m.contains(d, DCTerms.modified), "modified is not a Container term");
-            assertEquals(9, m.size(), () -> RdfIO.writeString(m, RDFFormat.NTRIPLES));
+            assertEquals(10, m.size(), () -> RdfIO.writeString(m, RDFFormat.NTRIPLES));
         }
     }
 
@@ -181,7 +185,7 @@ class JsonLdContextPolicyTest {
         try (InputStream in = JsonLdSecurity.class.getResourceAsStream("/contexts/lws-v1.jsonld")) {
             assertNotNull(in, "the LWS context is not on the classpath");
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(in.readAllBytes());
-            assertEquals("b2dda589fea8bb68cdd8f741c46f60e0f439dd303d6765a94498031b18033e50",
+            assertEquals("e9cbd524866c0434cea8249681cb498a0b162809946b8bb25117dd7bcc8ac9e0",
                     HexFormat.of().formatHex(digest));
         }
     }

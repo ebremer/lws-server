@@ -54,7 +54,9 @@ public final class HttpSupport {
     @Deprecated
     public static final String REL_STORAGE_DESCRIPTION = LWS.NS + "storageDescription";
 
-    /** Media type of the storage description (lws10-core, LWS Media Type). */
+    /** Media type of the storage description since 23 November 2026 (lws10-core, LWS Media Type). */
+    public static final String CID = RdfFormats.CID;
+    /** The storage description's media type before 23 November 2026, still honoured (see {@link RdfFormats#LWS_CID}). */
     public static final String LWS_CID = RdfFormats.LWS_CID;
 
     /** Media type of the Type Search Service's baseline filter format (lws10-index). */
@@ -77,13 +79,20 @@ public final class HttpSupport {
     /** {@code Accept-Patch} for JSON resources and linksets: JSON Patch, the required one, first. */
     public static final String ACCEPT_PATCH_JSON = JSON_PATCH + ", " + MERGE_PATCH;
 
-    /** Media type of LWS container representations and the other LWS JSON-LD documents. */
-    public static final String LWS_JSON = "application/lws+json";
-    /** The JSON-LD context referenced by {@code application/lws+json} documents. */
+    /**
+     * Media type of LWS container representations and the other LWS JSON-LD documents since 23
+     * November 2026: JSON-LD in the LWS profile (lws10-core, LWS Media Type).
+     */
+    public static final String LWS_JSONLD = RdfFormats.LWS_JSONLD;
+    /** Their media type before 23 November 2026, still honoured (see {@link RdfFormats#LWS_JSON}). */
+    public static final String LWS_JSON = RdfFormats.LWS_JSON;
+    /** The JSON-LD context every LWS JSON-LD document names (the LWS profile's). */
     public static final String LWS_JSON_CONTEXT = LWS.JSON_CONTEXT;
 
     /**
-     * Refuse a request body that does not declare a JSON media type.
+     * Refuse a request body that does not declare a JSON media type: JSON-LD (in the LWS profile, as
+     * lws10-core asks of a subscription request since 23 November 2026), or, for the same document,
+     * {@code application/lws+json}, the earlier drafts' media type, or plain {@code application/json}.
      *
      * <p>Cheap, and it belongs before the body is read: it turns "some bytes arrived and the parser
      * disagreed" into an answer the client can act on, and on an endpoint that accepts anonymous
@@ -93,7 +102,7 @@ public final class HttpSupport {
         String ct = req.getContentType();
         String mt = ct == null ? "" : RdfFormats.stripParameters(ct);
         if (!mt.equals(LWS_JSON) && !mt.equals("application/ld+json") && !mt.equals("application/json")) {
-            throw LwsException.unsupportedMediaType("Request body must be " + LWS_JSON);
+            throw LwsException.unsupportedMediaType("Request body must be " + LWS_JSONLD);
         }
     }
 

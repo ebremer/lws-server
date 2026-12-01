@@ -27,10 +27,11 @@ import com.ebremer.lws.server.rdf.RdfIO;
  * The {@code NotificationService} endpoint (lws10-core, Subscriptions; lws10-notifications-webhook).
  *
  * <ul>
- *   <li>{@code POST} the endpoint with an {@code application/lws+json} subscription request creates a
+ *   <li>{@code POST} the endpoint with a subscription request in JSON-LD in the LWS profile (or, as
+ *       before the core draft of 23 November 2026, {@code application/lws+json}) creates a
  *       subscription, with read authorization enforced over every topic, and answers {@code 201}
- *       with its {@code Location} and an {@code application/lws+json} body carrying {@code type},
- *       {@code subscription} and {@code expires}.</li>
+ *       with its {@code Location} and a body in {@code application/ld+json} in the LWS profile
+ *       carrying {@code type}, {@code subscription} and {@code expires}.</li>
  *   <li>{@code GET} the endpoint lists the caller's active subscriptions as an LWS container,
  *       paginated like any other.</li>
  *   <li>{@code GET} a subscription returns its current state; {@code DELETE} cancels it.</li>
@@ -91,7 +92,8 @@ public final class SubscriptionServlet extends HttpServlet {
                 case "OPTIONS" -> {
                     resp.setHeader("Allow", collection ? ALLOW_COLLECTION : ALLOW_MEMBER);
                     if (collection) {
-                        resp.setHeader("Accept-Post", HttpSupport.LWS_JSON + ", application/ld+json, application/json");
+                        resp.setHeader("Accept-Post", HttpSupport.LWS_JSONLD + ", " + HttpSupport.LWS_JSON
+                                + ", application/json");
                     }
                     resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 }
@@ -116,7 +118,9 @@ public final class SubscriptionServlet extends HttpServlet {
     private void create(HttpServletRequest req, HttpServletResponse resp, LwsPrincipal principal) throws IOException {
         // Anonymous subscription is a supported configuration, so this body may arrive with no
         // credential at all: state what is acceptable before spending anything on it. The request
-        // MUST be application/lws+json (lws10-core); ld+json and json are the same document.
+        // "MUST use the application/ld+json; profile="https://www.w3.org/ns/lws/v1" media type" since
+        // the core draft of 23 November 2026 (it was application/lws+json, still accepted, as is plain
+        // application/json: the same document).
         HttpSupport.requireJsonContentType(req);
         JsonObject request;
         byte[] raw = HttpSupport.readBody(req, config.maxRequestBytes());
@@ -145,7 +149,7 @@ public final class SubscriptionServlet extends HttpServlet {
      * <p>The listing is an LWS container representation (lws10-notifications-webhook requires the
      * serialization to conform to LWS containers), paginated at {@code lws.container.page-size}, and
      * negotiated like any other container: an RDF serialization is the RDF of the same page's
-     * lws+json document, in the LWS profile. It used to be a model built separately — every
+     * JSON-LD document, in the LWS profile. It used to be a model built separately — every
      * subscription on one unpaginated page, without the members' types or format — which was not
      * the same listing.
      */
@@ -189,7 +193,7 @@ public final class SubscriptionServlet extends HttpServlet {
         subscriptions.requireManage(principal, sub);
     }
 
-    /** One subscription's state: lws+json by default, RDF for a client that ranks RDF higher. */
+    /** One subscription's state: JSON-LD in the LWS profile by default, RDF for a client that ranks RDF higher. */
     private void write(HttpServletRequest req, HttpServletResponse resp, Subscription sub, boolean writeBody)
             throws IOException {
         if (RdfFormats.prefersRdf(req.getHeader("Accept"))) {

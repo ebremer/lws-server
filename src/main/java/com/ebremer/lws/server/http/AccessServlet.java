@@ -27,7 +27,9 @@ import com.ebremer.lws.server.rdf.RdfFormats;
 /**
  * Serves the LWS {@code AccessRequestService} and {@code AccessGrantService} endpoints
  * (<a href="https://w3c.github.io/lws-protocol/lws10-core/#access-requests">lws10-core access
- * requests</a>) as {@code application/lws+json}. Each endpoint behaves as an LWS container:
+ * requests</a>) in their JSON-LD serialization, {@code application/ld+json} in the LWS profile since
+ * the core draft of 23 November 2026 ({@code application/lws+json} before it, which a request body
+ * may still be). Each endpoint behaves as an LWS container:
  *
  * <ul>
  *   <li>{@code POST} the collection creates a request/grant ({@code 201} + {@code Location}). Any
@@ -97,7 +99,7 @@ public final class AccessServlet extends HttpServlet {
                 case "OPTIONS" -> {
                     resp.setHeader("Allow", collection ? "GET, HEAD, POST, OPTIONS" : "GET, HEAD, DELETE, OPTIONS");
                     if (collection) {
-                        resp.setHeader("Accept-Post", HttpSupport.LWS_JSON);
+                        resp.setHeader("Accept-Post", HttpSupport.LWS_JSONLD + ", " + HttpSupport.LWS_JSON);
                     }
                     resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 }
@@ -151,10 +153,10 @@ public final class AccessServlet extends HttpServlet {
      * List the entries the caller may see, as an LWS container representation (lws10-core, Access
      * Requests and Grants: "the access request and access grant endpoints are LWS containers").
      * Each entry is a data resource — {@code type} {@code ["DataResource", "AccessGrant"]} or
-     * {@code ["DataResource", "AccessRequest"]}, {@code format} {@code application/lws+json} — and
-     * the listing is paginated at {@code lws.container.page-size} like any other container, and
-     * negotiated like one: the lws+json document, or the same document as {@code application/ld+json}
-     * or {@code application/json}, or its RDF in the LWS profile. It used to be sent as
+     * {@code ["DataResource", "AccessRequest"]}, with one representation, JSON-LD in the LWS profile —
+     * and the listing is paginated at {@code lws.container.page-size} like any other container, and
+     * negotiated like one: the JSON-LD document in the LWS profile, or the same document as
+     * {@code application/lws+json} or {@code application/json}, or its RDF in the LWS profile. It used to be sent as
      * {@code application/lws+json} whatever was asked, which never claimed a profile but did not
      * honour one either. The entries themselves are not containers and keep their single
      * representation.
@@ -317,7 +319,8 @@ public final class AccessServlet extends HttpServlet {
         if (resp.getStatus() != HttpServletResponse.SC_CREATED) {
             resp.setStatus(HttpServletResponse.SC_OK);
         }
-        resp.setContentType(HttpSupport.LWS_JSON + ";charset=utf-8");
+        // The JSON-LD serialization's media type (lws10-core, JSON-LD Serialization, since 23 November 2026).
+        resp.setContentType(HttpSupport.LWS_JSONLD + ";charset=utf-8");
         resp.setHeader("Cache-Control", "private, no-store");
         resp.setContentLength(bytes.length);
         if (body) {

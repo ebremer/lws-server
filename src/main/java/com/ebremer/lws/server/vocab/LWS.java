@@ -24,7 +24,7 @@ public final class LWS {
     /** The preferred prefix for the LWS namespace. */
     public static final String PREFIX = "lws";
 
-    /** The JSON-LD context IRI for {@code application/lws+json} documents. */
+    /** The JSON-LD context IRI of the LWS profile, which every LWS JSON-LD document names. */
     public static final String JSON_CONTEXT = "https://www.w3.org/ns/lws/v1";
 
     public static String getURI() {

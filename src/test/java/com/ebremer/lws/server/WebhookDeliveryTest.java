@@ -142,11 +142,11 @@ class WebhookDeliveryTest {
         assertTrue(delivered.await(10, TimeUnit.SECONDS), "notification should be delivered to the inbox");
         Received r = received.get();
 
-        // The envelope is the lws10-core Notification Data Model, delivered as application/lws+json
-        // (lws10-notifications-webhook): a Notification naming the storage, wrapping one Create
+        // The envelope is the lws10-core Notification Data Model, delivered as JSON-LD in the LWS
+        // profile (lws10-notifications-webhook, application/lws+json until 23 November 2026): a Notification naming the storage, wrapping one Create
         // activity about the new resource, with the container it was added to as `target`.
         assertEquals("POST", r.method());
-        assertTrue(r.contentType().startsWith("application/lws+json"), r.contentType());
+        assertTrue(r.contentType().startsWith("application/ld+json;profile=\"https://www.w3.org/ns/lws/v1\""), r.contentType());
         String body = new String(r.body(), StandardCharsets.UTF_8);
         JsonObject envelope;
         try (JsonReader reader = Json.createReader(new StringReader(body))) {

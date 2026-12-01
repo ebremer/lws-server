@@ -38,7 +38,8 @@ import com.ebremer.lws.server.vocab.LWS;
 /**
  * Serves the LWS {@code TypeIndexService} and {@code TypeSearchService}
  * (<a href="https://w3c.github.io/lws-protocol/lws10-index/">lws10-index</a>) as
- * {@code application/lws+json}. The same servlet is mapped to both endpoints and dispatches on the
+ * JSON-LD in the LWS profile ({@code application/lws+json} until the editor's draft of 23 November
+ * 2026). The same servlet is mapped to both endpoints and dispatches on the
  * request path.
  *
  * <ul>
@@ -333,18 +334,17 @@ public final class SearchIndexServlet extends HttpServlet {
     // ----- response building -----
 
     /**
-     * The JSON media type to answer with, from {@code Accept}: {@code application/lws+json} unless
-     * the client ranks {@code application/ld+json} or {@code application/json} higher — the body is
-     * the same document — and {@code 406} if it accepts none of them.
+     * The JSON media type to answer with, from {@code Accept}: JSON-LD in the LWS profile, the
+     * {@code ContainerPage} "every server MUST be able to produce" (lws10-index, since the editor's
+     * draft of 23 November 2026; it was {@code application/lws+json}), unless the client ranks
+     * {@code application/lws+json} or {@code application/json} higher — the body is the same
+     * document — and {@code 406} if it accepts none of them.
      */
     private static String responseContentType(HttpServletRequest req) {
         String accept = req.getHeader("Accept");
-        if (accept != null && !accept.isBlank()
-                && RdfFormats.quality(HttpSupport.LWS_JSON, accept) <= 0
-                && RdfFormats.quality(RdfFormats.JSONLD, accept) <= 0
-                && RdfFormats.quality("application/json", accept) <= 0) {
-            throw new LwsException(406, "This service answers with application/lws+json, which the "
-                    + "request's Accept header excludes");
+        if (RdfFormats.jsonFamilyQuality(accept) <= 0) {
+            throw new LwsException(406, "This service answers with " + HttpSupport.LWS_JSONLD
+                    + ", which the request's Accept header excludes");
         }
         return RdfFormats.jsonFamilyContentType(accept);
     }

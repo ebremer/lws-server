@@ -32,7 +32,7 @@ import com.ebremer.lws.server.vocab.LWS;
 /**
  * Stores and evaluates LWS <em>access requests</em> and <em>access grants</em>, per
  * <a href="https://w3c.github.io/lws-protocol/lws10-core/#access-requests">lws10-core access
- * requests</a>. Each is an {@code application/lws+json} document persisted (with the server-assigned
+ * requests</a>. Each is a JSON-LD document in the LWS profile persisted (with the server-assigned
  * {@code id}) in a dedicated graph; the endpoints behave as LWS containers.
  *
  * <p>Grants are <em>enforced</em> by {@code GrantAuthorizer}, which calls

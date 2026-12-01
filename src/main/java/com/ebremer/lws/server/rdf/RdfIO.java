@@ -66,10 +66,10 @@ public final class RdfIO {
     }
 
     /**
-     * Read an {@code application/lws+json} document as RDF: JSON-LD 1.1 toRdf, with the LWS context
-     * it names resolved from the copy bundled with the server ({@link JsonLdSecurity}), so nothing is
-     * fetched. This is how lws10-core's LWS profile defines the RDF an lws+json representation
-     * encodes, and so how a container's RDF representations are derived: reading the very document
+     * Read an LWS JSON-LD document (in the LWS profile) as RDF: JSON-LD 1.1 toRdf, with the LWS
+     * context it names resolved from the copy bundled with the server ({@link JsonLdSecurity}), so
+     * nothing is fetched. This is the RDF the JSON-LD representation in the LWS profile encodes, which
+     * a container's other RDF representations must be isomorphic to (lws10-core, LWS Profile), and so how a container's RDF representations are derived: reading the very document
      * the JSON representation sends makes them RDF isomorphic to it by construction, which a model
      * assembled by hand beside it could only hope to stay.
      *

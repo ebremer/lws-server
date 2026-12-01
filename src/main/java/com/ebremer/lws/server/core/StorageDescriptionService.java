@@ -31,7 +31,8 @@ import com.ebremer.lws.server.vocab.LWS;
  * {@code id} is the canonical URI of the storage, which is also the canonical URL of the document
  * (CID 1.0). On this server that URI is the root container's, which lws10-core permits ("Storage
  * MAY function as a root container"), so {@code /} answers with this document when it is asked for
- * {@code application/lws+cid} — or for nothing in particular — and with the root container listing
+ * {@code application/cid} (or {@code application/lws+cid}, its media type before 23 November 2026)
+ * — or for nothing in particular — and with the root container listing
  * when it is asked for a container representation. It is still served at
  * {@code <system-prefix>/storage-description} as well, for clients that learned that address.
  *
@@ -147,7 +148,7 @@ public final class StorageDescriptionService {
         return etagBase;
     }
 
-    /** The canonical storage description, as {@code application/lws+cid}. */
+    /** The canonical storage description, as {@code application/cid}. */
     public String buildJson() {
         return document.toString();
     }
