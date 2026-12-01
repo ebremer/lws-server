@@ -378,8 +378,8 @@ restart, and the credential authenticates you as that owner.
 | Method | Target | Behaviour |
 |---|---|---|
 | `GET`/`HEAD` | data resource | Content-negotiated representation (Turtle, JSON-LD, N-Triples, RDF/XML); binary streamed as-is, with byte-range support (`206`/`416`, `Accept-Ranges: bytes`) |
-| `GET`/`HEAD` | `/` (the storage URI) | The **storage description** (`application/lws+cid`) unless the client asks for a container representation — `application/lws+json`, `application/ld+json`, `application/json` or an RDF type, with or without the LWS profile — in which case the root container listing below |
-| `GET`/`HEAD` | container | `application/lws+json` listing (`id`/`type`/`totalItems`/`items[]` with `id`/`type`/`format`/`size`/`modified`, `type` naming any declared types after `DataResource`/`Container`); also as `application/ld+json`/`application/json` (the same body, the requested `Content-Type` echoed) or as RDF — Turtle, N-Triples, RDF/XML, TriG, N-Quads — read from that same document, so RDF isomorphic to it, with `profile="https://www.w3.org/ns/lws/v1"` in `Content-Type` when the client asked for the LWS profile; paginated (`?page=N`, `Link` rel=`first`/`prev`/`next`/`last`) above `lws.container.page-size`, in every representation |
+| `GET`/`HEAD` | `/` (the storage URI) | The **storage description** (`application/cid`; `application/lws+cid` for a client that asks for it by name) unless the client asks for a container representation — `application/ld+json`, `application/lws+json`, `application/json` or an RDF type, with or without the LWS profile — in which case the root container listing below |
+| `GET`/`HEAD` | container | JSON-LD listing in the LWS profile, `application/ld+json;profile="https://www.w3.org/ns/lws/v1"` (`id`/`type`/`totalItems`/`items[]` with `id`/`type`/`modified` and, for a data resource, `representations` — one, with its `format` and `size`; `type` naming any declared types after `DataResource`/`Container`); also as `application/lws+json`/`application/json` (the same body, the requested `Content-Type` echoed) or as RDF — Turtle, N-Triples, RDF/XML, TriG, N-Quads — read from that same document, so RDF isomorphic to it, with `profile="https://www.w3.org/ns/lws/v1"` in `Content-Type` when the client asked for the LWS profile; paginated (`?page=N`, `Link` rel=`first`/`prev`/`next`/`last`) above `lws.container.page-size`, in every representation |
 | `POST` | a container | Create a contained resource; `Slug` names it, `Link: rel="type"` picks container/RDF/non-RDF; `201` + `Location`. A reserved name is refused with `409` — see [Reserved names](#reserved-names) |
 | `PUT` | any IRI | Create (new) or replace (existing) at that exact IRI; replacing MUST be conditional. A reserved path is refused with `409`; an existing container with `409` (its representation is its membership); a `Link: rel="type"` that contradicts the IRI's own shape with `400` |
 | `PATCH` | RDF or JSON resource | RDF: `application/sparql-update`; JSON & linkset: `application/json-patch+json` (RFC 6902, the format lws10-core requires) or `application/merge-patch+json` (RFC 7396) |
@@ -475,7 +475,7 @@ names the authorization servers, and the storage link is the `resource` to ask a
 gets an access token without a hardcoded URI.
 
 **The storage description** is a W3C controlled identifier document (lws10-core, Storage Description
-Resource), served as `application/lws+cid` at the storage URI — this server's root URI, `/` — and at
+Resource), served as `application/cid` at the storage URI — this server's root URI, `/` — and at
 `/.lws/storage-description`. Its `@context` is `["https://www.w3.org/ns/cid/v1",
 "https://www.w3.org/ns/lws/v1"]`, its `id` the storage URI; it lists the `StorageRoot` service (the
 root container) and the notification, search, access and SPARQL services, publishes the webhook
@@ -726,7 +726,7 @@ console login applies the same check as the API.
 
 Discover support in the storage description (a `NotificationService` with a `serviceEndpoint` and
 `subscriptionType: ["WebhookSubscription"]`). Create a subscription with an authenticated
-`application/lws+json` POST to `/.lws/subscriptions`:
+POST of JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`; `application/lws+json`, the earlier drafts' media type, is accepted too) to `/.lws/subscriptions`:
 
 ```json
 { "@context": ["https://www.w3.org/ns/lws/v1"],
@@ -736,7 +736,7 @@ Discover support in the storage description (a `NotificationService` with a `ser
   "expires": "2026-12-31T00:00:00Z" }
 ```
 
-The answer is `201` with the subscription's `Location` and an `application/lws+json` body carrying
+The answer is `201` with the subscription's `Location` and a body in JSON-LD in the LWS profile carrying
 `type`, `subscription` (its URL) and the `expires` the server applied. `GET` on the endpoint lists the
 caller's subscriptions as an LWS container; `GET` on a subscription returns its state and `DELETE`
 cancels it. RDF is still available by asking for it.
@@ -748,7 +748,7 @@ learns nothing about a private child that was deleted from it: not that it exist
 who removed it. That decision is also made with **no request context**: notification fan-out runs on
 the thread of whoever made the change, so the writer's `Origin` and `LWS-Purpose` are set aside
 first — a subscriber is not the app that happened to trigger the change, and an `acl:origin` rule
-scoped to that app does not apply to a webhook. On each change it POSTs an `application/lws+json`
+scoped to that app does not apply to a webhook. On each change it POSTs a JSON-LD (LWS profile)
 notification in the lws10-core data model to the inbox:
 
 ```json
@@ -798,7 +798,7 @@ delivery.
 ### Search & Type Index
 
 The storage description advertises a `TypeIndexService` and a `TypeSearchService`, each with a
-`serviceEndpoint`. Both answer `application/lws+json`, are paginated (`?page=N` with `first`/`prev`/
+`serviceEndpoint`. Both answer JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`), are paginated (`?page=N` with `first`/`prev`/
 `next`/`last` `Link` relations) and are **authorization-filtered for the requesting client** — a
 type or resource the client cannot read never appears, and `totalItems` counts only that view, so a
 client cannot discover that a private type or resource exists. Responses are `Cache-Control:
@@ -839,9 +839,9 @@ client declared with `Link: rel="type"` on a write (lws10-index's preferred sour
 
 The storage description advertises an `AccessRequestService` and an `AccessGrantService` (each with a
 `serviceEndpoint` and the `conformsTo` access profile). Both are LWS containers served as
-`application/lws+json` — their listings are container representations, paginated like any other,
-whose members are data resources typed `["DataResource", "AccessGrant"]` (or `AccessRequest`) with
-`format` `application/lws+json`:
+JSON-LD in the LWS profile — their listings are container representations, paginated like any other,
+whose members are data resources typed `["DataResource", "AccessGrant"]` (or `AccessRequest`) with one
+representation, of `format` `application/ld+json;profile="https://www.w3.org/ns/lws/v1"`:
 
 - **Request** — any authenticated agent `POST`s an `AccessRequest` to `/.lws/access-requests`
   (`201` + `Location`); the requester or a controller may `GET`/list/`DELETE` it.
@@ -849,7 +849,7 @@ whose members are data resources typed `["DataResource", "AccessGrant"]` (or `Ac
   revokes the grant.
 
 ```json
-POST /.lws/access-grants            Content-Type: application/lws+json   (storage controller)
+POST /.lws/access-grants            Content-Type: application/ld+json;profile="https://www.w3.org/ns/lws/v1"   (storage controller)
 { "@context": "https://www.w3.org/ns/lws/v1", "type": ["AccessGrant"], "storage": "http://localhost:8080/",
   "access": [ { "type": ["AccessPolicy"], "action": ["read"], "assignee": "https://bob.example/me",
                "target": { "type": "StorageResource", "value": ["http://localhost:8080/doc"] } } ] }
@@ -992,9 +992,10 @@ pagination `Link` relations and the out-of-range-page `404`.
 
 The LWS profile is covered by
 [`ContainerProfileTest`](src/test/java/com/ebremer/lws/server/ContainerProfileTest.java): a container,
-paginated or not, read as `lws+json` and as `ld+json`, Turtle, N-Triples, TriG and N-Quads with and
-without the profile parameter, each response's RDF isomorphic to the `lws+json`'s read with the bundled
-context, the profile in `Content-Type` exactly when asked for, one `ETag` per variant and page. Moving
+paginated or not, read as JSON-LD in the LWS profile and as Turtle, N-Triples, TriG and N-Quads with and
+without the profile parameter, each response's RDF isomorphic to the JSON-LD's read with the bundled
+context, the profile in `Content-Type` when asked for and always on JSON-LD, one `ETag` per variant and
+page; a data resource's representation as a blank node with its format and size. Moving
 resources is covered by [`MoveResourceTest`](src/test/java/com/ebremer/lws/server/MoveResourceTest.java)
 over HTTP (the capability, the draft's example and its `200`/`Content-Location`, the conditional write, a
 container moving with its members' metadata and WAC ACLs, cycles and other refusals, the merge patch and
@@ -1038,13 +1039,13 @@ endpoint is read-only.
 
 The lws10-core operations and processes are covered by
 [`OperationsConformanceTest`](src/test/java/com/ebremer/lws/server/OperationsConformanceTest.java):
-the `application/lws+json` container representation and its content negotiation (with the requested
+the JSON-LD container representation in the LWS profile and its content negotiation (with the requested
 `Content-Type` echoed), byte-range requests (`206`/`416`), conditional replacement (`428`/`412`/
 `204`), `If-Modified-Since` (`304`), recursive `Depth: infinity` container delete, the
 `rel="up"`/`rel="linkset"` metadata links, the linkset resource (read, OPTIONS,
 conditional Merge-Patch/PUT), linkset removal on delete (including that a re-created path does not
 inherit the old linkset), the storage description as
-`application/lws+json` (advertising its own `StorageDescription` service), and
+`application/cid` (advertising its own `StorageDescription` service), and
 `application/problem+json` errors, and the SPARQL Update `LOAD`/`SERVICE` SSRF guard (also unit-tested
 by [`SparqlUpdateGuardTest`](src/test/java/com/ebremer/lws/server/core/SparqlUpdateGuardTest.java)).
 The storage quota (`507`) is covered by
@@ -1059,13 +1060,13 @@ per-member authorization filtering of listings by
 
 The notable limitations and deliberate design choices are summarised below.
 
-- Tracks the LWS **editor's drafts** — currently those of 9 November 2026 (`w3c/lws-protocol` @
-  `db64f56`, the core Working Draft of that day); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
+- Tracks the LWS **editor's drafts** — currently those of 30 November 2026 (`w3c/lws-protocol` @
+  `81768d3`: the core Working Draft of 23 November and the LWS OAuth Profile's editor's draft); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
   lists the deliberate departures.
 - The **storage URI is the root container's URI**, as lws10-core permits, so `/` has two
   representations chosen by `Accept`: the storage description by default, the root listing for a
   container type. A client that fetched `/` with no `Accept` and expected the listing now gets the
-  description; asking for `application/lws+json` (or RDF) gets the listing, as it always did.
+  description; asking for JSON-LD in the LWS profile, `application/lws+json` (or RDF) gets the listing.
 - Container listings are filtered per member by read authorization (`items` and `totalItems`
   reflect only the resources the client may read), so a listing is client-specific. The linkset
   resource stores its user-managed links as a JSON document and merges server-managed links on read.

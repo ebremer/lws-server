@@ -18,7 +18,7 @@ fine-grained access rules) decide who may do what.
 
 - **[LWS Core](https://w3c.github.io/lws-protocol/lws10-core/)** — the resource/containment model and
   CRUD operations, and the storage description as a Controlled Identifier document
-  (`application/lws+cid`) served at the storage URI.
+  (`application/cid`) served at the storage URI.
 - **[LWS Vocabulary](https://w3c.github.io/lws-protocol/lws10-vocab/)** — the `https://www.w3.org/ns/lws#` terms.
 - **[LWS Authorization](https://w3c.github.io/lws-protocol/lws10-core/#authorization)** — the OAuth 2.0
   baseline: an embedded authorization server (Token Exchange, RFC 8693; metadata at
@@ -45,7 +45,7 @@ fine-grained access rules) decide who may do what.
 | Area | Standard |
 |---|---|
 | Resource & containment model | LWS Core, LDP / Solid conventions |
-| Storage description | [Controlled Identifiers 1.0](https://www.w3.org/TR/cid-1.0/) (`application/lws+cid`) |
+| Storage description | [Controlled Identifiers 1.0](https://www.w3.org/TR/cid-1.0/) (`application/cid`) |
 | RDF metadata + linkset | RDF 1.1, [RFC 9264](https://www.rfc-editor.org/rfc/rfc9264) Linksets |
 | Patch formats | [RFC 6902](https://www.rfc-editor.org/rfc/rfc6902) JSON Patch, [RFC 7396](https://www.rfc-editor.org/rfc/rfc7396) Merge Patch, SPARQL 1.1 Update |
 | Conditional / range requests | RFC 9110, [RFC 7233](https://www.rfc-editor.org/rfc/rfc7233) |

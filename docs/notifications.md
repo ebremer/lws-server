@@ -17,7 +17,7 @@ The server delivers change notifications as signed webhooks: the notification da
 
 Discover support in the [storage description](http-api.md#discovery--the-storage-description): a
 `NotificationService` with a `serviceEndpoint` and `subscriptionType: ["WebhookSubscription"]`.
-Create a subscription with an authenticated `application/lws+json` `POST` to `/.lws/subscriptions`:
+Create a subscription with an authenticated `POST` of JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`; `application/lws+json` is accepted too) to `/.lws/subscriptions`:
 
 ```json
 {
@@ -29,7 +29,7 @@ Create a subscription with an authenticated `application/lws+json` `POST` to `/.
 }
 ```
 
-The answer is `201` with the subscription's `Location` and an `application/lws+json` body carrying
+The answer is `201` with the subscription's `Location` and a body in JSON-LD in the LWS profile carrying
 `type`, `subscription` (its URL) and the `expires` the server applied. `GET` on the endpoint lists
 the caller's subscriptions as an LWS container (all of them for a storage controller); `GET` on a
 subscription returns its state and `DELETE` cancels it. RDF is still available by asking for it.
@@ -52,7 +52,7 @@ subscription returns its state and `DELETE` cancels it. RDF is still available b
 
 ## Delivery
 
-On each change the server `POST`s an `application/lws+json` notification in the lws10-core data model
+On each change the server `POST`s a notification in JSON-LD in the LWS profile, in the lws10-core data model
 to the subscription's `inbox`:
 
 ```json
@@ -82,7 +82,7 @@ Each delivery is signed with [RFC 9421](https://www.rfc-editor.org/rfc/rfc9421) 
 Signatures covering `@method @scheme @authority @path content-type content-digest`, with `created` and
 `keyid` parameters. The **`keyid`** is the id of the signing key's verification method in the storage
 description — `<storage URI>#<thumbprint>`. A subscriber strips the fragment, dereferences the storage
-URI (asking for `application/lws+cid`), finds the `JsonWebKey` in `verificationMethod`, and checks
+URI (asking for `application/cid`), finds the `JsonWebKey` in `verificationMethod`, and checks
 both the RFC 9421 signature and the RFC 9530 `Content-Digest` against the body. The same key is still
 published as a JWKS at `/.lws/jwks`.
 

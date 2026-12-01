@@ -99,13 +99,25 @@ changed upstream since the previous baseline, and the deliberate divergences; th
   given the bundled `contexts/lws-v1.jsonld` CRLF line endings, failing its sha256 pin;
   `.gitattributes` now exempts the bundled contexts. COMPLIANCE.md's "Re-review of 9 November 2026"
   has the account.
-- [ ] **D-18 · Next re-check.** `git fetch` in `w3c/lws-protocol`, then
-  `git diff --stat db64f56 origin/main` and the merged pull requests since. Watch #299 (the OAuth
-  sections move to a separate `lws10-oauth` profile: requirement references change, perhaps
-  behaviour), #277 (format and size per representation in container items), #260 (index service
-  types in the LWS context) and #301 (`invalid_token` in the token-validation example; already
-  sent). Turn `lws.oauth.legacy-challenge` off by default once protected resource metadata is no
-  longer at risk.
+- [x] **D-18 · The drafts of 30 November 2026** (`81768d3`: core `WD-lws10-core-20261123`, the
+  authentication suites' Working Drafts of 16 November, the new LWS OAuth Profile's editor's draft).
+  Three normative changes, each needing code. #307: JSON-LD in the LWS profile,
+  `application/ld+json; profile="https://www.w3.org/ns/lws/v1"`, replaces `application/lws+json` for
+  containers, subscriptions, deliveries, the access services and the index services, with the profile
+  always in `Content-Type` (`RdfFormats.LWS_JSONLD`, the canonical container variant). #306: the storage
+  description is `application/cid`. #277: a data resource member lists `representations` (`format`,
+  `size`) instead of its own `format`/`size`; the bundled context is the Working Group's build of
+  30 November (sha256 `e9cbd524…`). The old media types are still answered to a client that ranks them
+  strictly highest, and still accepted as bodies (divergence 14). #299 moved core's Authentication and
+  Authorization into `lws10-oauth` unchanged: references only. 698 tests. Touchstone `aeeff3c` (D-0115)
+  on this branch's jar, locally: run `dedd2da9`, 207/0/14, conformant. COMPLIANCE.md's "Re-review of
+  30 November 2026" has the account.
+- [ ] **D-19 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log 81768d3..` and the merged
+  pull requests since. Watch #317 (`conformsTo` for supported specification versions), #315 (the OpenID
+  ID token's `aud` includes the client ID), #312 (`https` agent identifiers), #310 (access requests and
+  grants leave the core), #305 (tokens for same-origin storage services) and #260 (index service types in
+  the LWS context). Drop the earlier drafts' media types (divergence 14) once the clients have moved. Turn
+  `lws.oauth.legacy-challenge` off by default once protected resource metadata is no longer at risk.
 ---
 
 ## Resume here — state as of 2026-08-27 (late)

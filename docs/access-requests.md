@@ -18,7 +18,7 @@ profile. The services are on by default (`lws.access-requests.enabled`).
 
 The [storage description](http-api.md) advertises an `AccessRequestService` and an
 `AccessGrantService`, each with a `serviceEndpoint` and `conformsTo` the LWS access profile. Both
-endpoints are **LWS containers** served as `application/lws+json`:
+endpoints are **LWS containers** served as JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`; `application/lws+json` until the drafts of 23 November 2026):
 
 | Endpoint | `POST` (collection) | `GET` / `HEAD` | `DELETE` (entry) |
 |---|---|---|---|
@@ -28,8 +28,8 @@ endpoints are **LWS containers** served as `application/lws+json`:
 The paths sit under `lws.system-prefix` (default `/.lws`). A `POST` answers `201` with `Location`
 (the server assigns the id). Listings are container representations, paginated at
 `lws.container.page-size` like any other container, whose members are data resources typed
-`["DataResource", "AccessRequest"]` or `["DataResource", "AccessGrant"]` with `format`
-`application/lws+json`. Every read carries the storage `Link` header.
+`["DataResource", "AccessRequest"]` or `["DataResource", "AccessGrant"]` with one representation, of
+`format` `application/ld+json;profile="https://www.w3.org/ns/lws/v1"`. Every read carries the storage `Link` header.
 
 A **storage controller** is an agent with `Control` over the storage root: an owner in owner mode,
 an agent granted `acl:Control` on the root ACL under WAC. A storage in open mode (no `lws.owners`)
@@ -38,7 +38,7 @@ has no controller, so grants cannot be issued there at all.
 ## Issuing a grant
 
 ```json
-POST /.lws/access-grants            Content-Type: application/lws+json   (storage controller)
+POST /.lws/access-grants            Content-Type: application/ld+json;profile="https://www.w3.org/ns/lws/v1"   (storage controller)
 {
   "@context": "https://www.w3.org/ns/lws/v1",
   "type": ["AccessGrant"],
