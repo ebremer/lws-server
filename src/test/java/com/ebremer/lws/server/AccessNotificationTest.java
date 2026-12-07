@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 import com.ebremer.lws.server.tools.DidKeyTool;
 
 /**
- * Verifies access-event notifications (lws10-core access requests): a creation notification (signed
+ * Verifies access-event notifications (lws10-access, Notifications): a creation notification (signed
  * {@code lws:Notification}) is delivered to the document's own {@code inbox}, to the configured
  * storage-controller inbox for a new request, and to the associated request's inbox for a grant that
  * links to it via a {@code request} reference.

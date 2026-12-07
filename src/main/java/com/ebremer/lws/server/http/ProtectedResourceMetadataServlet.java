@@ -11,9 +11,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.ebremer.lws.server.LwsConfiguration;
 
 /**
- * This storage's OAuth 2.0 Protected Resource Metadata (RFC 9728), which lws10-core, Protected
- * Resource Metadata, requires and which every {@code 401} points to with its
- * {@code resource_metadata} challenge parameter (lws10-core, Authorization Server Discovery).
+ * This storage's OAuth 2.0 Protected Resource Metadata (RFC 9728), which the LWS OAuth Profile,
+ * Protected Resource Metadata, requires and which every {@code 401} points to with its
+ * {@code resource_metadata} challenge parameter (LWS OAuth Profile, Authorization Server Discovery).
  *
  * <p><b>Where.</b> RFC 9728 section 3.1 puts the metadata of a resource at the resource's URL with
  * {@code /.well-known/oauth-protected-resource} inserted between the host and the path, the query

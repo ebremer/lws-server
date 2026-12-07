@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import com.ebremer.lws.server.tools.DidKeyTool;
 
 /**
- * Integration tests for Access Requests & Grants (lws10-core/lws-access-requests): a storage
+ * Integration tests for Access Requests & Grants (lws10-access and lws10-odrl-profile): a storage
  * controller issues a grant that lets another agent read a resource it otherwise cannot, scoped to
  * the granted action, and revoking the grant withdraws the access; plus the request lifecycle,
  * controller-only grant issuance, public grants, discovery advertisement, and error cases.
@@ -213,8 +213,8 @@ class AccessGrantsTest {
     }
 
     /**
-     * A target's matcher {@code type} restricts what its {@code value} covers (lws10-core, Access
-     * Profile): {@code Container} matches containers only, {@code DataResource} data resources only,
+     * A target's matcher {@code type} restricts what its {@code value} covers (lws10-odrl-profile,
+     * Targets): {@code Container} matches containers only, {@code DataResource} data resources only,
      * {@code StorageResource} both — and a matcher this server does not implement is refused.
      */
     @Test

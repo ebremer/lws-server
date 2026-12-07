@@ -91,7 +91,8 @@ public final class LwsConfiguration {
     // `up` link a client may change, in the order the MoveResource capability lists them.
     private final List<String> moveAppliesTo;
 
-    // Access Requests & Grants (lws10-core/lws-access-requests).
+    // Access Requests & Grants (lws10-access, and its ODRL Access Profile, lws10-odrl-profile; in
+    // lws10-core until its Working Draft of 3 December 2026).
     private final boolean accessRequestsEnabled;
     private final String accessControllerInbox;
 
@@ -117,7 +118,7 @@ public final class LwsConfiguration {
     private final boolean audienceRequired;
     private final long tokenMaxLifetimeMs;
 
-    // LWS authorization (lws10-core, Authorization): the OAuth 2.0 access tokens this storage
+    // LWS authorization (LWS OAuth Profile, Authorization): the OAuth 2.0 access tokens this storage
     // accepts, the authorization server embedded in it, and whether an authentication credential
     // presented directly — this server's behaviour before the access-token baseline — is still
     // honoured as an additional mechanism.

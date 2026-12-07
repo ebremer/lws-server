@@ -160,7 +160,7 @@ public final class HttpSupport {
 
     /**
      * Set the headers a {@code 401} response should carry: the {@code WWW-Authenticate} challenges
-     * and a {@code Link} to the storage (lws10-core, Authorization Server Discovery, which requires
+     * and a {@code Link} to the storage (LWS OAuth Profile, Authorization Server Discovery, which requires
      * both).
      *
      * <p>Every scheme this storage accepts, not just Bearer: RFC 9110 §11.6.1 lets a 401 carry more

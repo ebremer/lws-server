@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Test;
 import com.ebremer.lws.server.tools.DidKeyTool;
 
 /**
- * The LWS authorization framework over real sockets (lws10-core, Authorization): the embedded
+ * The LWS authorization framework over real sockets (LWS OAuth Profile, Authorization): the embedded
  * authorization server's metadata and token exchange, the storage's validation of the access tokens
  * it — or a trusted external authorization server — issues, the challenge whose
  * {@code resource_metadata} (RFC 9728) tells a client where to go, and DPoP-bound tokens
@@ -172,13 +172,15 @@ class LwsAuthorizationTest {
         assertTrue(md.getJsonArray("subject_token_types_supported").toString().contains(JWT_TYPE));
         assertTrue(md.getJsonArray("subject_token_types_supported").toString()
                 .contains("urn:ietf:params:oauth:token-type:id_token"));
+        // Scheme names: "https", not "https:". The LWS OAuth Profile spells them so since
+        // w3c/lws-protocol#312 (3 December 2026), and the list, when present, MUST include "https".
         assertEquals(Json.createArrayBuilder().add("https").add("did:key").add("did:web").build(),
                 md.getJsonArray("subject_identifier_types_supported"));
     }
 
     /**
      * A 401 points to the protected resource metadata of the resource requested and links to the
-     * storage (lws10-core, Authorization Server Discovery): {@code resource_metadata} is where to
+     * storage (LWS OAuth Profile, Authorization Server Discovery): {@code resource_metadata} is where to
      * find the authorization server, the {@code Link} what to ask it for. By default the challenge
      * still carries the {@code as_uri} and {@code realm} of the drafts before 19 October 2026,
      * after {@code resource_metadata}.

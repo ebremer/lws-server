@@ -31,8 +31,10 @@ import com.ebremer.lws.server.vocab.LWS;
 
 /**
  * Stores and evaluates LWS <em>access requests</em> and <em>access grants</em>, per
- * <a href="https://w3c.github.io/lws-protocol/lws10-core/#access-requests">lws10-core access
- * requests</a>. Each is a JSON-LD document in the LWS profile persisted (with the server-assigned
+ * <a href="https://w3c.github.io/lws-protocol/lws10-access/">LWS Access Requests and Grants</a>
+ * (lws10-access; a section of lws10-core until its Working Draft of 3 December 2026), with the policy
+ * language of the <a href="https://w3c.github.io/lws-protocol/lws10-odrl-profile/">LWS ODRL Access
+ * Profile</a>. Each is a JSON-LD document in the LWS profile persisted (with the server-assigned
  * {@code id}) in a dedicated graph; the endpoints behave as LWS containers.
  *
  * <p>Grants are <em>enforced</em> by {@code GrantAuthorizer}, which calls
@@ -335,7 +337,7 @@ public final class AccessService {
     }
 
     /**
-     * The inboxes to notify when {@code record} is created (lws10-core access requests): the
+     * The inboxes to notify when {@code record} is created (lws10-access, Notifications): the
      * document's own {@code inbox}; for a request, the configured storage-controller inbox; and for a
      * grant, the inbox of the associated request it references via a {@code request} link.
      */

@@ -35,6 +35,10 @@ import com.ebremer.lws.server.vocab.LWS;
  * <ol>
  *   <li>parse the JWT and read {@code sub} (subject), {@code iss} (issuer), {@code azp} (client);</li>
  *   <li>reject any token whose signing algorithm is {@code none};</li>
+ *   <li>require {@code azp}, the LWS client identifier, and an {@code aud} that includes it: "The
+ *       {@code aud} claim MUST include the client identifier" (the suite's Working Draft of
+ *       3 December 2026, w3c/lws-protocol#315; a SHOULD before). A token that fails this is not an
+ *       LWS authentication credential, whatever this storage's audience policy says;</li>
  *   <li>check {@code aud} against this storage's accepted audiences, so a token minted for a
  *       different relying party of the same provider cannot be replayed here;</li>
  *   <li>perform OIDC discovery on {@code iss}, fetch its JWKS and verify the JWT signature,
@@ -46,7 +50,7 @@ import com.ebremer.lws.server.vocab.LWS;
  *       document, by a neighbour the profile happens to describe, is not the subject's claim.</li>
  * </ol>
  *
- * <p>The ordering of (3)–(5) is deliberate. The subject document is fetched from a URL the token
+ * <p>The ordering of (4)–(6) is deliberate. The subject document is fetched from a URL the token
  * supplies, so doing it before the signature is verified lets an unauthenticated caller drive an
  * outbound request per attempt. Verifying the signature first means an attacker must already hold a
  * token the issuer really signed. The fetch itself goes through a {@link DocumentLoader}, which
@@ -117,11 +121,23 @@ public final class LwsOpenIdValidator {
                 log.debug("Token missing iss/sub");
                 return Optional.empty();
             }
+            // "The ID Token MUST use the azp (authorized party) claim for the LWS client identifier",
+            // and, since the suite's Working Draft of 3 December 2026 (w3c/lws-protocol#315, a SHOULD
+            // before), "The aud claim MUST include the client identifier". A token without its client
+            // in aud is not an LWS authentication credential, so this holds whatever the audience
+            // policy below accepts, lws.audience.require=false included. It binds the token to no
+            // one: a token minted for another relying party names that party in both claims, which
+            // is what the audience policy is for.
+            String azp = claims.getStringClaim("azp");
+            java.util.List<String> aud = claims.getAudience();
+            if (azp == null || azp.isBlank() || aud == null || !aud.contains(azp)) {
+                log.debug("Token aud {} does not include its azp {}, the LWS client identifier", aud, azp);
+                return Optional.empty();
+            }
             if (!audience.permits(claims)) {
                 log.debug("Token audience {} does not name this storage", claims.getAudience());
                 return Optional.empty();
             }
-            String azp = claims.getStringClaim("azp");
 
             JWKSource<SecurityContext> jwks = jwksFor(iss);
             ConfigurableJWTProcessor<SecurityContext> proc = new DefaultJWTProcessor<>();
