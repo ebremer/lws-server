@@ -56,7 +56,7 @@ import com.ebremer.lws.server.core.LwsPrincipal;
  *       each with the usual clock-skew allowance.</li>
  * </ul>
  *
- * <p>The claims lws10-core requires of an access token — {@code sub}, {@code client_id} and
+ * <p>The claims the LWS OAuth Profile requires of an access token — {@code sub}, {@code client_id} and
  * {@code jti} as well as the above — must be present. The principal is the subject, with the
  * authorization server as issuer and {@code client_id} as the client.
  *

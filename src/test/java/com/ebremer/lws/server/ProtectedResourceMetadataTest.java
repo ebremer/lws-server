@@ -27,7 +27,7 @@ import com.ebremer.lws.server.tools.DidKeyTool;
  * every {@code 401} challenge carries RFC 9728's {@code resource_metadata}, the URL of the protected
  * resource metadata <em>of the resource requested</em>, and that URL answers with a document whose
  * {@code resource} is the requested URL, character for character, and whose
- * {@code authorization_servers} names where to get a token (lws10-core, Authorization Server
+ * {@code authorization_servers} names where to get a token (LWS OAuth Profile, Authorization Server
  * Discovery and Protected Resource Metadata).
  *
  * <p>Two storages. One at the root of its host with the defaults — the embedded authorization

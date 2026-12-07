@@ -137,11 +137,29 @@ public final class MockOidcProvider implements AutoCloseable {
 
     /** Mint an ID token for an explicit audience; a {@code null} audience omits {@code aud} entirely. */
     public String mintIdToken(String subject, Instant expiry, RSAKey key, String audience) throws Exception {
+        return mintIdToken(subject, expiry, key,
+                audience == null ? null : java.util.List.of(audience), DEFAULT_AUDIENCE);
+    }
+
+    /**
+     * Mint an ID token with this provider's key for an explicit {@code aud} list and {@code azp};
+     * a {@code null} for either omits that claim entirely.
+     */
+    public String mintIdToken(String subject, Instant expiry, java.util.List<String> audience, String azp)
+            throws Exception {
+        return mintIdToken(subject, expiry, signingKey, audience, azp);
+    }
+
+    private String mintIdToken(String subject, Instant expiry, RSAKey key, java.util.List<String> audience,
+            String azp) throws Exception {
         JWSHeader header = new JWSHeader.Builder(JWSAlgorithm.RS256)
                 .keyID(key.getKeyID()).type(JOSEObjectType.JWT).build();
         JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(issuer).subject(subject)
-                .claim("azp", DEFAULT_AUDIENCE).issueTime(new Date()).expirationTime(Date.from(expiry));
+                .issueTime(new Date()).expirationTime(Date.from(expiry));
+        if (azp != null) {
+            claims.claim("azp", azp);
+        }
         if (audience != null) {
             claims.audience(audience);
         }

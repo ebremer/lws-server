@@ -210,7 +210,7 @@ public final class NotificationEmitter implements ResourceEventListener {
     }
 
     /**
-     * Deliver an access-event notification (lws10-core, Access Requests and Grants): a
+     * Deliver an access-event notification (lws10-access, Notifications): a
      * {@code Create} activity about a newly created access request or grant, whose {@code target}
      * is the endpoint it was created in, sent to an inbox the document or the configuration names.
      */

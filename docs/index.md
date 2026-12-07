@@ -20,8 +20,8 @@ fine-grained access rules) decide who may do what.
   CRUD operations, and the storage description as a Controlled Identifier document
   (`application/cid`) served at the storage URI.
 - **[LWS Vocabulary](https://w3c.github.io/lws-protocol/lws10-vocab/)** — the `https://www.w3.org/ns/lws#` terms.
-- **[LWS Authorization](https://w3c.github.io/lws-protocol/lws10-core/#authorization)** — the OAuth 2.0
-  baseline: an embedded authorization server (Token Exchange, RFC 8693; metadata at
+- **[LWS OAuth Profile](https://w3c.github.io/lws-protocol/lws10-oauth/)** (core's Authentication and
+  Authorization until 23 November 2026) — the OAuth 2.0 baseline: an embedded authorization server (Token Exchange, RFC 8693; metadata at
   `/.well-known/lws-configuration`) issuing RFC 9068 access tokens for this storage, validation of
   those tokens (and of trusted external servers'), and `401` challenges that point to RFC 9728 protected
   resource metadata.
@@ -37,7 +37,8 @@ fine-grained access rules) decide who may do what.
   signed with RFC 9421 HTTP Message Signatures verifiable from the storage description.
 - **[Search & Type Index](https://w3c.github.io/lws-protocol/lws10-index/)** — the `TypeIndexService`
   and the `QUERY`-based `TypeSearchService`, authorization-filtered per client.
-- **[Access Requests & Grants](https://w3c.github.io/lws-protocol/lws10-core/#access-requests-and-grants)** — ODRL-based, enforced and revocable.
+- **[Access Requests & Grants](https://w3c.github.io/lws-protocol/lws10-access/)** with the
+  [ODRL Access Profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/) — enforced and revocable.
 - **Web Access Control** — multi-user authorization as an alternative to single owner/public-read.
 
 ## Standards
@@ -67,9 +68,11 @@ fine-grained access rules) decide who may do what.
 - **[Deployment & TLS](deployment.md)** — behind a reverse proxy (at the root or under a path), or with built-in Let's Encrypt.
 - **[Security](security.md)** — the consolidated security model and its limits.
 
-> **Specification baseline.** The server follows the LWS drafts of **9 November 2026**
-> (`w3c/lws-protocol` @ `db64f56`, the core Working Draft published that day: a create in a missing
-> container is the *Target Not Found* outcome, `404`); before it, those of 19 October (RFC 9728
+> **Specification baseline.** The server follows the LWS drafts of **3 December 2026**
+> (`w3c/lws-protocol` @ `c301ba4`, the core and OpenID Connect Working Drafts published that day:
+> access requests and grants in specifications of their own, and an ID token's `aud` must include its
+> client); before it, those of 30 November (JSON-LD in the LWS profile, `application/cid`,
+> representations, the LWS OAuth Profile), 9 November (*Target Not Found*), 19 October (RFC 9728
 > discovery, the LWS profile, moving resources), 5 October and 21 September 2026. [COMPLIANCE.md](https://github.com/ebremer/lws-server/blob/master/COMPLIANCE.md)
 > in the repository records what changed since the previous baseline and where the server departs
 > from the drafts, deliberately. Where the drafts are still silent the implementation follows the

@@ -231,6 +231,12 @@ abstract class AbstractOperationsConformance {
         HttpResponse<String> unsatisfiable = send("GET", "/range.bin", null, "Range", "bytes=50-60");
         assertEquals(416, unsatisfiable.statusCode());
         assertEquals("bytes */10", unsatisfiable.headers().firstValue("Content-Range").orElse(""));
+        // Problem details, as every other error (Touchstone error-problem-details-416): it had been the
+        // resource's own application/octet-stream, with no body.
+        assertTrue(unsatisfiable.headers().firstValue("Content-Type").orElse("")
+                .startsWith("application/problem+json"), unsatisfiable.headers().toString());
+        assertEquals(416, Json.createReader(new java.io.StringReader(unsatisfiable.body())).readObject()
+                .getInt("status"));
     }
 
     @Test

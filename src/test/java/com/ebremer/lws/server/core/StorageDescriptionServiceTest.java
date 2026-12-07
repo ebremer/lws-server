@@ -148,6 +148,10 @@ class StorageDescriptionServiceTest {
         assertFalse(types.stream().anyMatch(t -> t.contains("ssi-did-key")),
                 "the did:key suite was discontinued in favour of the SSI-CID suite: " + types);
         assertFalse(types.stream().anyMatch(t -> t.contains("searchindex")), types.toString());
+        // Access requests and grants left the core for lws10-access on 3 December 2026
+        // (w3c/lws-protocol#310); the core anchor the capability named before is gone.
+        assertTrue(types.contains("https://w3c.github.io/lws-protocol/lws10-access/"), types.toString());
+        assertFalse(types.stream().anyMatch(t -> t.contains("#access-requests")), types.toString());
     }
 
     @Test

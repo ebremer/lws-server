@@ -331,8 +331,8 @@ public final class JettyLauncher {
         context.addServlet(new ServletHolder(new StorageDescriptionServlet(c.storageDescriptionResponder())),
                 config.storageDescriptionPath());
         if (c.tokenExchange() != null) {
-            // The embedded authorization server (lws10-core, Authorization): its token endpoint and
-            // its RFC 8414 metadata at the well-known path lws10-core registers.
+            // The embedded authorization server (LWS OAuth Profile, Authorization): its token endpoint
+            // and its RFC 8414 metadata at the well-known path the profile registers.
             context.addServlet(new ServletHolder(
                     new TokenEndpointServlet(c.tokenExchange(), c.dpopValidator(), config)), config.tokenPath());
             context.addServlet(new ServletHolder(

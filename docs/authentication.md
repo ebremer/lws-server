@@ -72,7 +72,7 @@ The token endpoint validates the `subject_token` with the suite its `subject_tok
 | `urn:ietf:params:oauth:token-type:saml2` | SAML 2.0 |
 
 The credential's audience must name this authorization server (the storage's base URI) or its token
-endpoint. Its **subject and its client must both be URIs**: lws10-core requires the access token's
+endpoint. Its **subject and its client must both be URIs**: the LWS OAuth Profile requires the access token's
 `client_id` to be a URI identifying the client, and for an OpenID Connect ID token that client is
 the `azp` claim (lws10-authn-openid). A plain client ID such as `my-app` is refused with
 `invalid_request` — *"the credential names no client, or its client is not a URI"* — so register
@@ -92,7 +92,7 @@ may sit beside it, as the drafts of 19 October 2026 allow),
 `exp`/`nbf`/`iat`, and requires `sub`, `client_id` and `jti`.
 
 The authorization server is deliberately minimal: token exchange only (no authorization-code flow,
-no refresh tokens, no client registration — lws10-core identifies a client by the URI in its
+no refresh tokens, no client registration — the LWS OAuth Profile identifies a client by the URI in its
 credential), public clients, one signing key, tokens for this storage only. To rotate the key,
 delete `keys/oauth-es256.jwk` and restart; outstanding tokens stop validating at most one token
 lifetime early.
@@ -141,6 +141,12 @@ token whose `aud` names something else is **always** refused, and — unless
 `lws.audience.require=false` — a token with no `aud` at all is refused too. This is what stops a
 credential presented here from being replayed against another LWS storage, and stops an ID token
 minted for a different relying party of the same provider from authenticating its subject here.
+
+An OpenID Connect ID token must also name its own client: `azp` is required, and `aud` must include
+it (lws10-authn-openid, Working Draft of 3 December 2026, where it had been a SHOULD). So an ID token
+for this storage carries `aud` with both its client and this storage (or its authorization server),
+and one with no `aud` is refused even with `lws.audience.require=false`, which still governs the
+self-signed suites.
 
 Self-signed credentials (SSI-CID, including `did:key`) are additionally capped at
 `lws.token.max-lifetime-seconds` (default 3600), since their holder chooses their own expiry.

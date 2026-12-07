@@ -26,10 +26,10 @@ import com.ebremer.lws.server.rdf.RdfFormats;
 
 /**
  * Serves the LWS {@code AccessRequestService} and {@code AccessGrantService} endpoints
- * (<a href="https://w3c.github.io/lws-protocol/lws10-core/#access-requests">lws10-core access
- * requests</a>) in their JSON-LD serialization, {@code application/ld+json} in the LWS profile since
- * the core draft of 23 November 2026 ({@code application/lws+json} before it, which a request body
- * may still be). Each endpoint behaves as an LWS container:
+ * (<a href="https://w3c.github.io/lws-protocol/lws10-access/">LWS Access Requests and Grants</a>,
+ * in lws10-core until its Working Draft of 3 December 2026) in their JSON-LD serialization,
+ * {@code application/ld+json} in the LWS profile since the core draft of 23 November 2026
+ * ({@code application/lws+json} before it, which a request body may still be). Each endpoint behaves as an LWS container:
  *
  * <ul>
  *   <li>{@code POST} the collection creates a request/grant ({@code 201} + {@code Location}). Any
@@ -150,8 +150,8 @@ public final class AccessServlet extends HttpServlet {
     }
 
     /**
-     * List the entries the caller may see, as an LWS container representation (lws10-core, Access
-     * Requests and Grants: "the access request and access grant endpoints are LWS containers").
+     * List the entries the caller may see, as an LWS container representation (lws10-access,
+     * Protocol: "the access request and access grant endpoints are LWS containers").
      * Each entry is a data resource — {@code type} {@code ["DataResource", "AccessGrant"]} or
      * {@code ["DataResource", "AccessRequest"]}, with one representation, JSON-LD in the LWS profile —
      * and the listing is paginated at {@code lws.container.page-size} like any other container, and

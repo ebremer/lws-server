@@ -67,9 +67,15 @@ public final class StorageDescriptionService {
     private static final String CONTENT_NEGOTIATION = "https://www.w3.org/ns/lws#ContentNegotiation";
     private static final String DIGEST_FIELDS = "https://www.rfc-editor.org/info/rfc9530";
 
-    /** The specifications this server implements, advertised as type-only capabilities. */
+    /**
+     * The specifications this server implements, advertised as type-only capabilities. Access
+     * requests and grants are a specification of their own, {@code lws10-access}, since the core
+     * Working Draft of 3 December 2026 (w3c/lws-protocol#310), which removed the core section this
+     * capability had named ({@code lws10-core/#access-requests-and-grants}). The ODRL Access Profile
+     * is advertised as its specification says, by {@code conformsTo} on the {@code AccessGrantService}.
+     */
     private static final String CORE = "https://w3c.github.io/lws-protocol/lws10-core/";
-    private static final String ACCESS_REQUESTS = CORE + "#access-requests-and-grants";
+    private static final String ACCESS_REQUESTS = "https://w3c.github.io/lws-protocol/lws10-access/";
     private static final String NOTIFICATIONS_WEBHOOK =
             "https://w3c.github.io/lws-protocol/lws10-notifications-webhook/";
     private static final String INDEX = "https://w3c.github.io/lws-protocol/lws10-index/";

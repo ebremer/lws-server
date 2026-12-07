@@ -11,8 +11,10 @@ nav_order: 8.5
 
 An agent asks a storage for access with an **access request**; a storage controller gives it with an
 **access grant**. A grant authorizes its assignee directly — no ACL edit — and deleting it takes the
-access away again on the next request. Both follow lws10-core's access requests and its access
-profile. The services are on by default (`lws.access-requests.enabled`).
+access away again on the next request. Both follow
+[LWS Access Requests and Grants](https://w3c.github.io/lws-protocol/lws10-access/) and its
+[ODRL Access Profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/), a section of lws10-core
+until 3 December 2026. The services are on by default (`lws.access-requests.enabled`).
 
 ## Discovery and endpoints
 
@@ -94,7 +96,7 @@ every evaluation**: remove the issuer from `lws.owners`, or revoke its `acl:Cont
 every grant it made stops authorizing on the next request, with no restart and nothing to clean up.
 An owner rotation is therefore also a grant revocation — re-issue anything you meant to keep.
 
-As lws10-core's privacy considerations advise, a grant with a `client` constraint is not shown to its
+As lws10-access's privacy considerations advise, a grant with a `client` constraint is not shown to its
 assignee through a different client.
 
 > `acl:origin` and the grant `purpose` are **client-declared**, not cryptographically attested — as

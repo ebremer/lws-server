@@ -43,10 +43,11 @@ sent only on responses that actually went out over TLS, and only when the base U
   (`/.well-known/oauth-protected-resource<path>`), the same document for every path, stored or not,
   so it is no existence oracle; its `resource` is the URL requested and its `authorization_servers` the
   embedded server and `lws.oauth.trusted-issuers`. Clients are expected to check that it is on the
-  origin they asked (lws10-core, Discovery Validation by a Client).
+  origin they asked (LWS OAuth Profile, Discovery Validation by a Client).
 - **Credentials** — all JWT suites reject `alg: none` and enforce `exp`; every JWT credential must
   name this storage in `aud` (`lws.audience`, `lws.audience.require`), which stops replay against
-  another storage; self-signed credentials are capped at `lws.token.max-lifetime-seconds`. SAML is
+  another storage, and an OpenID ID token's `aud` must also include its client, `azp`;
+  self-signed credentials are capped at `lws.token.max-lifetime-seconds`. SAML is
   profiled against signature wrapping (one assertion, one enveloped signature bound to it).
   `lws.oauth.accept-authentication-credentials=false` limits the storage to access tokens.
 - **DPoP** (RFC 9449) binds a token to the holder's key (`cnf.jkt` = proof JWK thumbprint), with

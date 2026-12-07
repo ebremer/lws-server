@@ -181,18 +181,79 @@ class LwsOpenIdValidatorTest {
                 "a token with no aud must be rejected when lws.audience.require is set");
     }
 
+    /**
+     * {@code lws.audience.require=false} tolerates a credential with no {@code aud}, but an ID token
+     * is not one of them any more: since the suite's Working Draft of 3 December 2026 its {@code aud}
+     * MUST include the client identifier (w3c/lws-protocol#315), and an absent {@code aud} includes
+     * nothing. Before that draft the lenient policy accepted this token.
+     */
     @Test
-    void acceptsTokenWithNoAudienceWhenAudienceIsNotRequired() throws Exception {
+    void refusesTokenWithNoAudienceEvenWhenAudienceIsNotRequired() throws Exception {
         LwsOpenIdValidator lenient = new LwsOpenIdValidator(PERMIT_ALL, new HttpDocumentLoader(PERMIT_ALL),
                 new AudiencePolicy(Set.of(MockOidcProvider.DEFAULT_AUDIENCE), false));
         String token = idp.mintIdToken(idp.trustedSubject(), Instant.now().plusSeconds(3600),
                 idp.signingKeyForTests(), null);
-        assertTrue(lenient.validate(token).isPresent(),
-                "an absent aud is tolerated when the requirement is switched off");
+        assertTrue(lenient.validate(token).isEmpty(),
+                "an ID token with no aud cannot include its client, so it is not an LWS credential");
 
         String wrong = idp.mintIdToken(idp.trustedSubject(), Instant.now().plusSeconds(3600),
                 idp.signingKeyForTests(), "some-other-relying-party");
         assertTrue(lenient.validate(wrong).isEmpty(),
                 "a present-but-wrong aud is refused even when aud is not required");
+
+        // The control: the lenient validator still accepts the honest token.
+        assertTrue(lenient.validate(idp.mintIdToken(idp.trustedSubject(), Instant.now().plusSeconds(3600)))
+                .isPresent(), "an ID token whose aud names its client is accepted");
+    }
+
+    // ----- The client identifier in aud (lws10-authn-openid, Working Draft of 3 December 2026) -----
+
+    /** The audience a storage would accept: itself, or the authorization server in front of it. */
+    private static final String STORAGE = "https://storage.example/";
+
+    /** A validator for {@link #STORAGE}, so a token can pass the audience policy without naming the client. */
+    private final LwsOpenIdValidator forStorage = new LwsOpenIdValidator(PERMIT_ALL,
+            new HttpDocumentLoader(PERMIT_ALL), new AudiencePolicy(Set.of(STORAGE), true));
+
+    /**
+     * The shape the suite describes: {@code aud} names the client and the target audience, and
+     * {@code azp} names the client.
+     */
+    @Test
+    void acceptsAnAudienceOfTheClientAndTheStorage() throws Exception {
+        String token = idp.mintIdToken(idp.trustedSubject(), Instant.now().plusSeconds(3600),
+                java.util.List.of(MockOidcProvider.DEFAULT_AUDIENCE, STORAGE), MockOidcProvider.DEFAULT_AUDIENCE);
+        Optional<LwsPrincipal> principal = forStorage.validate(token);
+        assertTrue(principal.isPresent(), "aud names the client and this storage");
+        assertEquals(MockOidcProvider.DEFAULT_AUDIENCE, principal.get().clientId());
+    }
+
+    /**
+     * w3c/lws-protocol#315: "The aud claim MUST include the client identifier", where it said SHOULD.
+     * This token names this storage in {@code aud}, so the audience policy admits it, and is genuinely
+     * signed by a provider its subject trusts; only its own client is missing from {@code aud}. The
+     * validator before the 3 December 2026 drafts accepted it.
+     */
+    @Test
+    void rejectsAnAudienceThatLeavesOutItsClient() throws Exception {
+        String token = idp.mintIdToken(idp.trustedSubject(), Instant.now().plusSeconds(3600),
+                java.util.List.of(STORAGE), MockOidcProvider.DEFAULT_AUDIENCE);
+        assertTrue(forStorage.validate(token).isEmpty(),
+                "an ID token whose aud does not include its azp is not an LWS authentication credential");
+    }
+
+    /**
+     * "The ID Token MUST use the azp (authorized party) claim for the LWS client identifier": without
+     * it there is no client identifier for {@code aud} to include, so even an {@code aud} that names
+     * everything this storage accepts does not make the token a credential.
+     */
+    @Test
+    void rejectsATokenWithoutAzp() throws Exception {
+        String token = idp.mintIdToken(idp.trustedSubject(), Instant.now().plusSeconds(3600),
+                java.util.List.of(MockOidcProvider.DEFAULT_AUDIENCE, STORAGE), null);
+        assertTrue(forStorage.validate(token).isEmpty(), "an ID token without azp names no LWS client");
+        assertTrue(validator.validate(idp.mintIdToken(idp.trustedSubject(), Instant.now().plusSeconds(3600),
+                java.util.List.of(MockOidcProvider.DEFAULT_AUDIENCE), null)).isEmpty(),
+                "nor when aud is exactly what the client would be");
     }
 }

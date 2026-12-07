@@ -12,12 +12,15 @@ import com.ebremer.lws.server.http.HttpSupport;
 
 /**
  * The embedded authorization server's metadata (RFC 8414), at {@code /.well-known/lws-configuration}
- * as lws10-core, Authorization Server Metadata, requires.
+ * as the LWS OAuth Profile (lws10-oauth), Authorization Server Metadata, requires.
  *
- * <p>Beyond the RFC 8414 members it carries the two lws10-core defines: the
+ * <p>Beyond the RFC 8414 members it carries the two the profile defines: the
  * {@code subject_token_types_supported} the token endpoint exchanges, and the
  * {@code subject_identifier_types_supported} — {@code https}, {@code did:key} and {@code did:web},
- * the subject identifiers the authentication suites behind it can verify.
+ * the subject identifiers the authentication suites behind it can verify. The values are URI scheme
+ * names, {@code "https"} and not {@code "https:"}, and an authorization server MUST support the
+ * {@code https} type and list it whenever the member is present (w3c/lws-protocol#312, 3 December
+ * 2026): this one takes {@code https} subjects through the OpenID Connect suite, always on.
  *
  * @author Erich Bremer
  */

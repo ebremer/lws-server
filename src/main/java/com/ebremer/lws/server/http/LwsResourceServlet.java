@@ -414,8 +414,17 @@ public final class LwsResourceServlet extends HttpServlet {
         long size = meta.size();
         long[] range = size >= 0 ? HttpSupport.parseByteRange(req.getHeader("Range"), size) : null;
         if (range != null && range.length == 1) { // syntactically a byte range, but unsatisfiable
+            // RFC 9110 15.5.17, with RFC 9457 problem details like every other error here (the core's
+            // status table); it had been the resource's own Content-Type and no body.
             resp.setHeader("Content-Range", "bytes */" + size);
             resp.setStatus(416);
+            resp.setContentType(HttpSupport.PROBLEM_JSON + ";charset=utf-8");
+            byte[] problem = HttpSupport.problemJson(416,
+                    "No range in the Range header is satisfiable for this " + size + "-byte representation");
+            resp.setContentLength(problem.length);
+            if (writeBody) {
+                resp.getOutputStream().write(problem);
+            }
             return;
         }
         if (range != null) {
