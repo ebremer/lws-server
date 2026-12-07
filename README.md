@@ -12,8 +12,8 @@ It implements:
 - **[LWS Core](https://w3c.github.io/lws-protocol/lws10-core/)** — the resource/containment model and CRUD operations,
   including moving resources between containers by their `up` link, and container representations in the LWS profile.
 - **[LWS Vocabulary](https://w3c.github.io/lws-protocol/lws10-vocab/)** — the `https://www.w3.org/ns/lws#` terms.
-- **[LWS Authorization](https://w3c.github.io/lws-protocol/lws10-core/#authorization)** — the OAuth 2.0
-  baseline: an embedded authorization server (Token Exchange, RFC 8693; metadata at
+- **[LWS OAuth Profile](https://w3c.github.io/lws-protocol/lws10-oauth/)** (core's Authentication and
+  Authorization until 23 November 2026) — the OAuth 2.0 baseline: an embedded authorization server (Token Exchange, RFC 8693; metadata at
   `/.well-known/lws-configuration`) issuing RFC 9068 access tokens for this storage, the storage's
   validation of those tokens (and of trusted external servers'), and challenges that point to RFC 9728
   protected resource metadata (`/.well-known/oauth-protected-resource`).
@@ -28,13 +28,17 @@ It implements:
   notification data model and the [webhook suite](https://w3c.github.io/lws-protocol/lws10-notifications-webhook/),
   with RFC 9421 HTTP Message Signatures verifiable from the storage description.
 - **[LWS Search & Type Index](https://w3c.github.io/lws-protocol/lws10-index/)** — the `TypeIndexService` and the `QUERY`-based `TypeSearchService` (authorization-filtered).
-- **[Access Requests & Grants](https://w3c.github.io/lws-protocol/lws10-core/#access-requests-and-grants)** — ODRL-based `AccessRequestService`/`AccessGrantService`; grants are enforced and revocable.
+- **[Access Requests & Grants](https://w3c.github.io/lws-protocol/lws10-access/)** with the
+  [ODRL Access Profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/) (a section of the core until
+  3 December 2026) — `AccessRequestService`/`AccessGrantService`; grants are enforced and revocable.
 
-> **Specification baseline:** the LWS drafts of **9 November 2026** (`w3c/lws-protocol` @ `db64f56`,
-> the core and SAML Working Drafts published that day: a create in a missing container is the
-> *Target Not Found* outcome, `404`). Before it, the drafts of 19 October (`9a08ff6`: RFC 9728
-> discovery, the LWS profile, moving resources), 5 October (`ef02548`) and 21 September 2026
-> (`3ddc642`). See
+> **Specification baseline:** the LWS drafts of **3 December 2026** (`w3c/lws-protocol` @ `c301ba4`,
+> the core and OpenID Connect suite Working Drafts published that day: access requests and grants in
+> specifications of their own, and an ID token's `aud` must include its client). Before it, the drafts
+> of 30 November (`81768d3`: JSON-LD in the LWS profile, `application/cid`, representations, the LWS
+> OAuth Profile), 9 November (`db64f56`: a create in a missing container is *Target Not Found*),
+> 19 October (`9a08ff6`: RFC 9728 discovery, the LWS profile, moving resources), 5 October (`ef02548`)
+> and 21 September 2026 (`3ddc642`). See
 > [COMPLIANCE.md](COMPLIANCE.md) for what changed since the previous baselines and where this server
 > departs from the drafts, deliberately. Where the drafts
 > are still silent this implementation follows the **LDP / Solid Protocol conventions** it derives
@@ -188,7 +192,7 @@ exception. Key settings:
 | `lws.quota.max-bytes` | `0` | Max total binary-content bytes (`0` = unlimited); over-quota writes get `507` |
 | `lws.max-request-bytes` | `67108864` | Max request-body size (`0` = unlimited); larger requests get `413` |
 | `lws.audience` | this storage's IRI | Accepted `aud` values for JWT credentials (comma/space separated) |
-| `lws.audience.require` | `true` | Require an `aud` claim; a wrong `aud` is refused regardless |
+| `lws.audience.require` | `true` | Require an `aud` claim; a wrong `aud` is refused regardless, and an OpenID ID token needs one naming its `azp` either way |
 | `lws.token.max-lifetime-seconds` | `3600` | Max lifetime of a self-signed (SSI-CID, including did:key) credential (`0` = unlimited) |
 | `lws.oauth.enabled` | `true` | Run the embedded authorization server: token endpoint `<system-prefix>/token`, metadata `/.well-known/lws-configuration` |
 | `lws.oauth.access-token-lifetime-seconds` | `300` | Lifetime of the access tokens it issues (1–3600; never longer than the exchanged credential) |
@@ -468,7 +472,7 @@ container, non-root), and `rel="linkset"` (the metadata resource). `If-None-Matc
 refused with `428 Precondition Required`; a write exceeding `lws.quota.max-bytes` is refused with
 `507 Insufficient Storage`. Errors are returned as `application/problem+json` (RFC 9457).
 
-A `401` carries the lws10-core challenge — `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource<path>"`
+A `401` carries the LWS OAuth Profile's challenge — `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource<path>"`
 (RFC 9728; the same for `DPoP`, with its `algs`), followed by `as_uri` and `realm` for clients of the
 earlier drafts unless `lws.oauth.legacy-challenge=false` — and the link to the storage. The metadata
 names the authorization servers, and the storage link is the `resource` to ask a token for, so a client
@@ -583,7 +587,7 @@ curl -X PATCH -H 'Content-Type: application/merge-patch+json' \
 
 ### Authentication
 
-**The baseline: access tokens (lws10-core, Authorization).** A client exchanges an authentication
+**The baseline: access tokens (LWS OAuth Profile, Authorization).** A client exchanges an authentication
 credential for an access token at an authorization server, and presents the token to the storage.
 This server embeds one (`lws.oauth.enabled`, on by default):
 
@@ -660,6 +664,9 @@ this storage's own IRI. A token whose `aud` names something else is always refus
 `lws.audience.require=false` — a token with no `aud` at all is refused too. This is what stops a
 credential presented here being replayed against another LWS storage, and stops an OpenID ID token
 minted for a different relying party of the same provider from authenticating as its subject here.
+An OpenID ID token must also name its own client: its `aud` must include its `azp` (the OpenID
+suite's Working Draft of 3 December 2026), so one without `aud` is refused even with
+`lws.audience.require=false`.
 Self-signed credentials (SSI-CID, did:key) are additionally capped at `lws.token.max-lifetime-seconds`,
 since their holder chooses their own expiry. Mint tokens accordingly — `DidKeyTool --audience <storage>`,
 which now names the verification method (`<did>#<multibase>`) as `kid`, so its credentials are
@@ -1060,8 +1067,9 @@ per-member authorization filtering of listings by
 
 The notable limitations and deliberate design choices are summarised below.
 
-- Tracks the LWS **editor's drafts** — currently those of 30 November 2026 (`w3c/lws-protocol` @
-  `81768d3`: the core Working Draft of 23 November and the LWS OAuth Profile's editor's draft); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
+- Tracks the LWS **editor's drafts** — currently those of 3 December 2026 (`w3c/lws-protocol` @
+  `c301ba4`: the core and OpenID Connect Working Drafts of 3 December, and the editor's drafts of the
+  LWS OAuth Profile and the two access specifications); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
   lists the deliberate departures.
 - The **storage URI is the root container's URI**, as lws10-core permits, so `/` has two
   representations chosen by `Accept`: the storage description by default, the root listing for a

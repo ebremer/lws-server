@@ -112,10 +112,28 @@ changed upstream since the previous baseline, and the deliberate divergences; th
   Authorization into `lws10-oauth` unchanged: references only. 698 tests. Touchstone `aeeff3c` (D-0115)
   on this branch's jar, locally: run `dedd2da9`, 207/0/14, conformant. COMPLIANCE.md's "Re-review of
   30 November 2026" has the account.
-- [ ] **D-19 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log 81768d3..` and the merged
-  pull requests since. Watch #317 (`conformsTo` for supported specification versions), #315 (the OpenID
-  ID token's `aud` includes the client ID), #312 (`https` agent identifiers), #310 (access requests and
-  grants leave the core), #305 (tokens for same-origin storage services) and #260 (index service types in
+- [x] **D-19 · The drafts of 3 December 2026** (`c301ba4`: core `WD-lws10-core-20261203` and
+  `WD-lws10-authn-openid-20261203`; the SAML and SSI-CID suites still the Working Drafts of 16 November;
+  the new `lws10-access` and `lws10-odrl-profile` editor's drafts). #315: an ID token's `aud` MUST include
+  the client identifier (`azp`), where it SHOULD; `LwsOpenIdValidator` now refuses a token without `azp`
+  or whose `aud` leaves it out, whatever the audience policy accepts (lws-authn's R-56 is the same rule).
+  Three new tests in `LwsOpenIdValidatorTest`, and the lenient-audience test now expects an ID token
+  without `aud` to be refused; all four fail against the previous validator. #312: subject identifier
+  types are scheme names and `"https"` is required, which the metadata already listed; divergence 11
+  retired. #310: access requests and grants leave the core word for word (their normative sentences
+  compared); the storage description's capability for the access services names `lws10-access` instead
+  of the removed core anchor. Comments that still cited core's Authorization section (moved to the LWS
+  OAuth Profile on 23 November) cite the profile. Touchstone `f236958` (D-0127, D-0128), locally on this
+  branch: run `3a7915ea`, 234/2/26, conformant; its two SHOULD failures are tests added on 1 December.
+  One is divergence 13 (`move-preserves-identifier`). The other, `error-problem-details-416`, found a gap,
+  now fixed: an unsatisfiable range is answered `416` with RFC 9457 problem details. With the fix, run
+  `39ff04ee`: 235/1/26, conformant. `mvn -B test` → **701 tests, 0 failures**. COMPLIANCE.md's
+  "Re-review of 3 December 2026" has the account.
+- [ ] **D-20 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log c301ba4..` and the merged
+  pull requests since. Watch #325 (the OAuth Profile's audience from the challenge's `realm`, not the
+  storage link), #324 (the access profile as a valid ODRL profile: new profile IRI, entry types, container
+  targets, its own context), #323 (core's metadata reorganised), #317 (`conformsTo` for supported
+  specification versions), #305 (tokens for same-origin storage services) and #260 (index service types in
   the LWS context). Drop the earlier drafts' media types (divergence 14) once the clients have moved. Turn
   `lws.oauth.legacy-challenge` off by default once protected resource metadata is no longer at risk.
 ---

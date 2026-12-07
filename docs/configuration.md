@@ -75,7 +75,7 @@ The storage embeds an OAuth 2.0 authorization server, per the LWS core Authoriza
 | Property | Default | Meaning |
 |---|---|---|
 | `lws.audience` | this storage's IRI (`lws.base-uri`, with and without a trailing `/`) | Accepted `aud` values for JWT credentials (comma/space separated). A credential naming another audience is always refused. |
-| `lws.audience.require` | `true` | Refuse a JWT credential with no `aud` at all. |
+| `lws.audience.require` | `true` | Refuse a JWT credential with no `aud` at all. An OpenID ID token is refused without one either way: its `aud` must include its `azp`. |
 | `lws.token.max-lifetime-seconds` | `3600` | Max lifetime of a self-signed (SSI-CID, including `did:key`) credential (`0` = unlimited). |
 | `lws.ssi-cid.document-cache-seconds` / `.document-failure-cache-seconds` | `300` / `30` | How long an SSI-CID subject document is reused (also how long a revoked key stays honoured), and the retry delay for an unreachable one. |
 | `lws.saml.idp-certificates` | | PEM/DER X.509 certificate paths of trusted SAML IdPs (enables the SAML suite). |

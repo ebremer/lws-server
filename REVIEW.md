@@ -681,6 +681,11 @@ entirely. `SAML2` is unaffected. The false README claim was corrected.
 only decides whether an *absent* `aud` is tolerated. `azp` is deliberately left informational rather
 than allow-listed — it is surfaced as the principal's client id and is where the ODRL `client`
 grant constraint already reads from; the `aud` check is what closes cross-relying-party replay.
+*Since the LWS drafts of 3 December 2026* the OpenID suite requires the ID token's `aud` to include
+the client identifier, `azp` (w3c/lws-protocol#315; a SHOULD before), so `LwsOpenIdValidator` now
+refuses a token without `azp` or whose `aud` leaves it out, `lws.audience.require=false` included.
+That is a consistency check on the token, not an allow-list: which clients may act is still a matter
+for the grant's `client` constraint.
 
 **H3 — self-signed suites.** `JwsSupport.temporalClaimsValid` replaced `notExpired`: it enforces
 `exp`, rejects post-dated `nbf`/`iat`, and caps `exp - iat` at `lws.token.max-lifetime-seconds`.
