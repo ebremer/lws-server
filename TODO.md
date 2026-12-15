@@ -151,14 +151,30 @@ changed upstream since the previous baseline, and the deliberate divergences; th
   (1 skipped, as before); every new or changed assertion fails against `6a3b2fe`.
   Touchstone not run: its master predates 14 December, and its `describedby` type-search tests assume what
   the core now forbids. COMPLIANCE.md's "Re-review of 14 December 2026" has the account.
-- [ ] **D-21 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log dee55cc..` and the merged
-  pull requests since. Already merged, on 15 December: **#325**, the LWS OAuth Profile's `realm` mandatory
-  in the challenge and the token request's `resource` the requested URL, mapped to its realm — needs code at
-  the token endpoint (it accepts only the storage URI) and makes `realm` no longer "legacy". Watch #338
-  (terminology for Storage Resources), #324 (the access profile as a valid ODRL profile), #317
-  (`conformsTo` for supported specification versions), #305 (tokens for same-origin storage services) and
-  #260 (index service types in the LWS context). Consider `ExposedMetadata` (#323, optional). Drop the
-  earlier drafts' media types (divergence 14) once the clients have moved. Turn
+- [x] **D-21 · The drafts of 15 December 2026** (`c7e94f0`: core `WD-lws10-core-20261215`; the authentication
+  suites' Working Drafts unchanged). Two normative changes, both needing code:
+  - **#325**, the LWS OAuth Profile without core: every challenge carries `realm` (the storage URI, the
+    token's audience), first; `lws.oauth.legacy-challenge` now governs `as_uri` alone. The token endpoint
+    takes the URL that answered `401` as `resource` and maps any URL inside the storage (RFC 3986 normal form)
+    to the realm; others, and fragments, are `invalid_target`.
+  - **#324**, the access profile as an ODRL profile (`OdrlAccessProfile`): ODRL `Request`/`Agreement`
+    policies with `permission`s; single targets covering one resource only; `AssetCollection`s with
+    `format`/`type` refinements on `Link` types, a create judged by what the write will store
+    (`ResourceService.describeIncoming`) and a replacement by what it puts in place; unknown ODRL members
+    refused; `uid`s minted; a grant's `assigner` its issuer; `conformsTo` the profile's URL; contexts
+    `lws/v1` (build of 15 December, sha256 `5a7ca607…`) and `lws/odrl/v1` (sha256 `23807036…`) bundled.
+    The earlier `AccessPolicy` form is still accepted and enforced (divergence 17,
+    `lws.access.accept-earlier-profile`); divergence 8 retired.
+  - The design review of #324 (REVIEW.md) found that in owner mode a grantee owned what it created through a
+    grant, which undid single targets and refinements and held for the earlier form too: a resource created
+    through a grant alone now belongs to its container's owner (`Authorizer.allowsUnaided`).
+  `mvn -B test` → **740 tests, 0
+  failures** (1 skipped, as before); every new or changed assertion fails against `29dbb59`. COMPLIANCE.md's "Re-review of 15 December 2026" has the account.
+- [ ] **D-22 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log c7e94f0..` and the merged
+  pull requests since. Watch #338 (terminology for Storage Resources), #317 (`conformsTo` for supported
+  specification versions), #305 (tokens for same-origin storage services) and #260 (index service types in
+  the LWS context). Consider `ExposedMetadata` (#323, optional). Drop the earlier drafts' media types
+  (divergence 14) and policy form (divergence 17) once the clients have moved. Turn
   `lws.oauth.legacy-challenge` off by default once protected resource metadata is no longer at risk.
 ---
 
