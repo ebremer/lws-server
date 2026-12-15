@@ -129,12 +129,36 @@ changed upstream since the previous baseline, and the deliberate divergences; th
   now fixed: an unsatisfiable range is answered `416` with RFC 9457 problem details. With the fix, run
   `39ff04ee`: 235/1/26, conformant. `mvn -B test` → **701 tests, 0 failures**. COMPLIANCE.md's
   "Re-review of 3 December 2026" has the account.
-- [ ] **D-20 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log c301ba4..` and the merged
-  pull requests since. Watch #325 (the OAuth Profile's audience from the challenge's `realm`, not the
-  storage link), #324 (the access profile as a valid ODRL profile: new profile IRI, entry types, container
-  targets, its own context), #323 (core's metadata reorganised), #317 (`conformsTo` for supported
-  specification versions), #305 (tokens for same-origin storage services) and #260 (index service types in
-  the LWS context). Drop the earlier drafts' media types (divergence 14) once the clients have moved. Turn
+- [x] **D-20 · The drafts of 14 December 2026** (`dee55cc`: core `WD-lws10-core-20261214`; the other suites'
+  Working Drafts unchanged). One normative change, #323, the core's new Metadata section, and it needed code:
+  - every container and data resource has an **auxiliary description resource**, `<resource>.desc`
+    (`DescriptionService`: RDF in a graph of its own, any serialization, `PUT`/SPARQL Update `PATCH`,
+    conditional, no `DELETE`, bound to its resource through deletes and moves, `.desc` reserved);
+  - a linkset's `linkset`, `describedby` (now the description) and storage links are **read-only**: changing or
+    removing one in any write form is `409`; `acl`, a container's pagination links and the Solid storage
+    relations are server-managed too;
+  - **user-defined links with other anchors** are stored and written in every form, anchors compared in
+    RFC 3986 normal form; relation values must be link-target arrays (`422`; legacy literals kept,
+    divergence 15);
+  - **every link of a linkset is a `Link` header** of its resource on `GET`/`HEAD`, read in the resource's own
+    transaction, `Prefer` include/omit on resource reads too, bounded by `lws.linkset.max-link-header-bytes`
+    (2 KiB, divergence 16; Jetty's response header buffer sized from it);
+  - `Link` request headers parsed as RFC 8288 (`WebLinks`), and `set-linkset`/`POST` links checked before the
+    content write.
+  The bundled LWS context is the build of 14 December (sha256 `440c26e5…`). `ExposedMetadata` (optional) is
+  not implemented. An adversarial review of the design came first (REVIEW.md, "Design review of #323"):
+  12 findings, 1 fatal (header injection through stored attributes), all addressed. `mvn -B test` → **729 tests, 0 failures**
+  (1 skipped, as before); every new or changed assertion fails against `6a3b2fe`.
+  Touchstone not run: its master predates 14 December, and its `describedby` type-search tests assume what
+  the core now forbids. COMPLIANCE.md's "Re-review of 14 December 2026" has the account.
+- [ ] **D-21 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log dee55cc..` and the merged
+  pull requests since. Already merged, on 15 December: **#325**, the LWS OAuth Profile's `realm` mandatory
+  in the challenge and the token request's `resource` the requested URL, mapped to its realm — needs code at
+  the token endpoint (it accepts only the storage URI) and makes `realm` no longer "legacy". Watch #338
+  (terminology for Storage Resources), #324 (the access profile as a valid ODRL profile), #317
+  (`conformsTo` for supported specification versions), #305 (tokens for same-origin storage services) and
+  #260 (index service types in the LWS context). Consider `ExposedMetadata` (#323, optional). Drop the
+  earlier drafts' media types (divergence 14) once the clients have moved. Turn
   `lws.oauth.legacy-challenge` off by default once protected resource metadata is no longer at risk.
 ---
 

@@ -85,7 +85,8 @@ service (Query + Update + Graph Store Protocol), so the backend is a one-line wi
 - **Administrative metadata** — type, containment, timestamps, etags and pointers live in the
   dedicated `urn:x-lws:admin` graph, separate from content graphs.
 - **Other internal graphs** — WAC ACLs (in the `urn:x-lws:acl:` namespace, plus `urn:x-lws:acl-meta`),
-  user-managed linkset metadata (`urn:x-lws:linkset`), subscriptions (`urn:x-lws:subscriptions`) and
+  user-defined linkset metadata (`urn:x-lws:linkset`), each resource's description resource (in the
+  `urn:x-lws:description:` namespace, plus `urn:x-lws:description-meta`), subscriptions (`urn:x-lws:subscriptions`) and
   access requests/grants (`urn:x-lws:access`) each live in their own graphs.
 - **Keys** — the webhook signing key and the access-token signing key live owner-only in
   `<data-dir>/keys/`.
@@ -112,7 +113,8 @@ bookkeeping never mixes in.
 4. **`ResourceService`** — the protocol engine — performs the operation transactionally against the
    `RdfStore` and `BinaryStore`, consulting the configured **`Authorizer`** (owner or WAC, with the
    grant authorizer layered on top) for every access decision. On delete, registered **cleanups**
-   (the resource's ACL and linkset) run in the same transaction, so a failure aborts the delete.
+   (the resource's ACL, linkset and description) run in the same transaction, so a failure aborts the
+   delete; a move's **relocations** carry them to the new IRI the same way.
 5. **Event listeners** — the notification emitter and the search index — react to the committed
    resource events.
 

@@ -3036,3 +3036,62 @@ Worth recording, because it is the part that says which claims are safe to rely 
   `Location`, and every later request for that IRI says `404`. That is the honest consequence of
   keying the mask on Read, and the alternative — treating "I created it" as read permission — is an
   authorization change, not a status-code one.
+
+# Design review of #323 — the core's Metadata section (2026-12-15)
+
+The core Working Draft of 14 December 2026 (w3c/lws-protocol #323) gave every resource a description
+resource, made a linkset's `linkset`, `describedby` and storage links read-only, let user links have any
+anchor, and made every linkset link a `Link` header of its resource. COMPLIANCE.md's "Re-review of
+14 December 2026" has what the server does now. Before the linkset code was written, the design went to an
+adversarial reviewer (read-only, no build), as the working conventions ask. Its twelve findings, and what
+was done with each:
+
+1. **Fatal — Link header injection through stored attributes.** Once user links are sent as headers,
+   an attribute named `x, <https://evil/>; rel` or a value with an unescaped `"` writes a second, forged
+   link (a storage link sending clients to another authorization server); and validation on write does
+   not cover what was stored before. **Fixed** in the emitter, `WebLinks.format`, applied on every read:
+   attribute names must be tokens and not `rel`/`anchor`/`rev`/`href`, values are quoted and escaped (or
+   RFC 8187-encoded), relation types are registered names or visible-ASCII absolute URIs, targets and
+   anchors go out as ASCII URIs, and anything else is skipped. The header budget is measured by the same
+   emitter. `WebLinksTest.nothingThatCouldSplitAResponseIsWritten`.
+2. **Serious — the content write and the metadata write are sequential, and the design added refusals
+   to the second.** **Fixed**: `set-linkset` and `POST` links are parsed (strictly, for `set-linkset`)
+   and checked — read-only links, link validity, budget — before the content is written; the server's own
+   headers echoed back (`acl`, pagination, structural and LDP types, `up` naming the parent) are ignored,
+   not refused. Not made one transaction: that would put the linkset write inside `ResourceService`'s
+   content transactions, and the pre-check leaves only a concurrent linkset change between the two.
+3. **Serious — a merge patch could remove a read-only link** (`{"describedby": null}`), since the result
+   of the merge was what got checked. **Fixed**: what the patch states is checked, in both merge forms.
+4. **Serious — links of another anchor could pose as the resource's own**, through an equivalent spelling
+   of its IRI (`HTTPS://Host:443/...`) or a move that made an anchor the resource's IRI. **Fixed**: anchors
+   are compared in RFC 3986 normal form (`WebLinks.canonical`); the reserved relations (`acl`, a
+   container's pagination, the Solid storage relations) are refused in every context object; a move folds
+   a context whose anchor has become the resource into the resource's own.
+5. **Serious — deletes and moves ignored the second stored predicate.** Already handled by the code as
+   written (the review read the design and the old code): both predicates are erased and re-keyed.
+6. **Serious — a 4 KiB budget does not bound the response's headers.** **Fixed in part**: the default is
+   2 KiB; Jetty's response header buffer is set from it (at least 16 KiB) in both launchers; hrefs are
+   stored resolved, so a move cannot lengthen them; docs/deployment.md gives nginx a 16 KiB
+   `proxy_buffer_size`. The whole header block is not measured per response; the server's own links grow
+   with IRI length, as they always have.
+7. **Serious — resources already named `*.desc` would be unreachable (H18's shape).** **Fixed
+   differently from the suggestion** (a startup rename with a `301` record): such a resource keeps
+   precedence at its own address, so it can be read and deleted, and the server warns at startup that it
+   shadows a description. New ones are refused, as any reserved name is.
+8. **Serious — rewriting a moved description's IRIs contradicts Moving Resources** ("its user-defined
+   metadata are unaffected by the move"). **Agreed, and changed**: a description is re-keyed unchanged,
+   keeping its tag, and links of other anchors are not rewritten either.
+9. **Minor — `Prefer` filtering.** Every context object is filtered, case-insensitively, and a resource
+   read never drops `linkset`, `up`, `type` or the storage link ("In all cases, the server MUST include").
+10. **Minor — legacy `describedby` and `acl` links stay searchable while hidden.** They are server-managed
+    relations, which the index never answers; startup counts the linksets that still hold them.
+    The upstream examples that use `describedby` as a client's link are recorded in COMPLIANCE.md.
+11. **Minor — kept legacy literals make the document invalid RFC 9264.** Recorded as divergence 15; a
+    client that re-serializes a stored literal differently (`1.0` as `1`) gets `422` for it, and can remove
+    it.
+12. **Minor — responses that miss links or describe the wrong context.** On a container page `?page=N`
+    the linkset's user-defined links and declared types carry `anchor=` (their default context would be the
+    page); the server-managed links still do not, as before — left open. The storage
+    description served at the root carries only the storage link: it is unauthenticated, and the root's
+    user links are not everyone's to read (divergence 1). Description writes go through `RdfIO` and its
+    JSON-LD policy; divergence 2 covers description resources.

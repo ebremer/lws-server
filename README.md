@@ -32,10 +32,12 @@ It implements:
   [ODRL Access Profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/) (a section of the core until
   3 December 2026) — `AccessRequestService`/`AccessGrantService`; grants are enforced and revocable.
 
-> **Specification baseline:** the LWS drafts of **3 December 2026** (`w3c/lws-protocol` @ `c301ba4`,
-> the core and OpenID Connect suite Working Drafts published that day: access requests and grants in
-> specifications of their own, and an ID token's `aud` must include its client). Before it, the drafts
-> of 30 November (`81768d3`: JSON-LD in the LWS profile, `application/cid`, representations, the LWS
+> **Specification baseline:** the LWS drafts of **14 December 2026** (`w3c/lws-protocol` @ `dee55cc`,
+> the core Working Draft published that day: resource metadata in a section of its own — read-only
+> `linkset`, `describedby` and storage links, links anchored anywhere, every linkset link a `Link`
+> header, and a description resource per resource). Before it, the drafts of 3 December (`c301ba4`:
+> access requests and grants in specifications of their own, and an ID token's `aud` must include its
+> client), of 30 November (`81768d3`: JSON-LD in the LWS profile, `application/cid`, representations, the LWS
 > OAuth Profile), 9 November (`db64f56`: a create in a missing container is *Target Not Found*),
 > 19 October (`9a08ff6`: RFC 9728 discovery, the LWS profile, moving resources), 5 October (`ef02548`)
 > and 21 September 2026 (`3ddc642`). See
@@ -389,7 +391,8 @@ restart, and the credential authenticates you as that owner.
 | `PATCH` | RDF or JSON resource | RDF: `application/sparql-update`; JSON & linkset: `application/json-patch+json` (RFC 6902, the format lws10-core requires) or `application/merge-patch+json` (RFC 7396) |
 | `DELETE` | any resource | Delete (non-empty container → `409`, or recursive with `Depth: infinity`); removes the resource's metadata too |
 | `GET`/`HEAD`/`PATCH`/`PUT`/`OPTIONS` | `<resource>.meta` | The resource's linkset (metadata) resource — see [Metadata](#metadata-linkset); changing its `up` link moves the resource — see [Moving resources](#moving-resources) |
-| `GET`/`HEAD` | a resource's previous IRI (or its `.meta`/`.acl`) | `301` to where it was moved, for a client that may read it there; otherwise what it answered before |
+| `GET`/`HEAD`/`PUT`/`PATCH`/`OPTIONS` | `<resource>.desc` | The resource's auxiliary description resource: RDF about it (`text/turtle` unless negotiated; SPARQL Update; conditional writes; no `DELETE`) — see [Metadata](#metadata-linkset) |
+| `GET`/`HEAD` | a resource's previous IRI (or its `.meta`/`.desc`/`.acl`) | `301` to where it was moved, for a client that may read it there; otherwise what it answered before |
 | `OPTIONS` | any | `Allow`, `Accept-Post`, `Accept-Patch`, `Want-Content-Digest` |
 | `POST` | `<system-prefix>/token` | OAuth 2.0 Token Exchange (RFC 8693) at the embedded authorization server — see [Authentication](#authentication) |
 | `GET` | `/.well-known/lws-configuration` | The embedded authorization server's metadata (RFC 8414) |
@@ -403,6 +406,7 @@ in them — `POST` with such a `Slug`, and `PUT` at such a path, are answered `4
 |---|---|
 | any name ending `.acl` | the access-control resource of its target |
 | any name ending `.meta` | the linkset (metadata) resource of its target |
+| any name ending `.desc` | the description resource of its target (since 14 December 2026; one stored before keeps its address, with a startup warning) |
 | `lws.system-prefix` (default `/.lws`) and below | the storage description, JWKS, token endpoint, subscriptions, type index, access requests/grants |
 | `/app` and `/callback` and below | the management console and the OIDC login callback |
 | `/.well-known/lws-configuration`, `/.well-known/oauth-protected-resource` and `/.well-known/acme-challenge` and below | the authorization server metadata, the protected resource metadata and the ACME HTTP-01 responder |
@@ -467,7 +471,9 @@ Responses carry `ETag`, `Last-Modified`, and `Link` relations: `rel="type"` — 
 models, `https://www.w3.org/ns/lws#Container`/`#DataResource`, and any type the resource's metadata
 declares —, `rel="https://www.w3.org/ns/lws#storage"` to the storage URI (on every `GET` and `HEAD`
 of a Storage Resource, linksets, ACLs and the server's own containers included), `rel="up"` (parent
-container, non-root), and `rel="linkset"` (the metadata resource). `If-None-Match`/`If-Modified-Since`
+container, non-root), `rel="linkset"` (the metadata resource) and `rel="describedby"` (the description
+resource); a `GET`/`HEAD` also carries every other link of the resource's linkset, as lws10-core
+requires since 14 December 2026. `If-None-Match`/`If-Modified-Since`
 (→ `304`) and `If-Match` (→ `412`) are honoured; an unconditional PUT replacing an existing resource is
 refused with `428 Precondition Required`; a write exceeding `lws.quota.max-bytes` is refused with
 `507 Insufficient Storage`. Errors are returned as `application/problem+json` (RFC 9457).
@@ -503,25 +509,35 @@ as a capability in the storage description.
 
 ### Metadata (linkset)
 
-Every resource has a **linkset resource** at `<resource>.meta`
+Every container and data resource has a **linkset resource** at `<resource>.meta`
 ([RFC 9264](https://www.rfc-editor.org/rfc/rfc9264), `application/linkset+json`), discoverable via
-the `rel="linkset"` Link header. It merges server-managed links (`type`, `up`, `linkset`, the
-storage description) with user-managed links. Server-managed links cannot be overridden. The
-user-managed portion is updated with `application/json-patch+json` (addressing the document a `GET`
-returns, e.g. `/linkset/0/license`) or `application/merge-patch+json` (or replaced with PUT); these writes are conditional — a missing `If-Match` is refused with `428`, a
-stale one with `412`. A relation's value may be an RFC 9264 target array (`{"href": …}` objects, with
-optional link attributes such as `title`) **or a literal** (a JSON string/array, e.g. a `title` or
-`creator` label) — both round-trip, so literal-valued core metadata is supported.
+the `rel="linkset"` Link header, and a **description resource** at `<resource>.desc`, discoverable via
+`rel="describedby"`, holding arbitrary RDF about it (lws10-core, Metadata, as reorganised on
+14 December 2026). The linkset's links are also the resource's `Link` headers: a `GET` or `HEAD`
+carries all of them. Its read-only links — `linkset`, `describedby`, the storage — cannot be changed
+or removed (`409`), nor can `acl` or a container's pagination links, which the server sends itself;
+`type` takes the client's declared types after the structural one, and changing `up` moves the
+resource. Every other relation is user-defined, about the resource or about any other anchor, and is
+an RFC 9264 target array (`{"href": …}` objects, with link attributes such as `title`); a literal
+value is refused (`422`) — it belongs in the description resource. A linkset may add at most
+`lws.linkset.max-link-header-bytes` (2 KiB) of `Link` headers. It is updated with
+`application/json-patch+json` (addressing the document a `GET` returns, e.g. `/linkset/0/license`) or
+`application/merge-patch+json` (or replaced with PUT); these writes are conditional — a missing
+`If-Match` is refused with `428`, a stale one with `412`. The description resource is RDF in every
+serialization, replaced with `PUT` and patched with SPARQL Update, conditionally, and deleted only with
+its resource. See [Metadata & Linksets](docs/metadata-linksets.md).
 
 Two preferences (RFC 7240) tune metadata writes and reads:
-- **`Prefer: set-linkset`** on a resource PUT/PATCH applies that request's `Link` headers to the
-  resource's linkset in the same operation (replace on PUT, partial update on PATCH), echoing
-  `Preference-Applied: set-linkset`. Off unless the header is sent, so ordinary writes never touch
+- **`Prefer: set-linkset`** on a resource PUT/PATCH applies that request's `Link` headers — anchors
+  and attributes included — to the resource's linkset in the same request (replace on PUT, partial
+  update on PATCH), echoing `Preference-Applied: set-linkset`; headers it could not apply refuse the
+  request before the content is written. Off unless the header is sent, so ordinary writes never touch
   metadata.
 - **`Prefer: include="…"` / `omit="…"`** (the LWS *PreferLinkRelations* read preference; the spec
   leaves the wire syntax open, so this is the server's RFC 7240 encoding) returns only — or drops —
-  the listed relations on a linkset read, keeping the structural `anchor`, and echoes
-  `Preference-Applied`.
+  the listed relations: on a linkset read, keeping the structural `anchor`s; on a resource read, in its
+  `Link` headers, keeping `linkset`, `up`, `type` and the storage link, which lws10-core requires in
+  all cases. It echoes `Preference-Applied`.
 
 <a id="moving-resources"></a>
 ### Moving resources
@@ -549,7 +565,8 @@ curl -i -X PATCH http://localhost:8080/notes/list.txt.meta \
   and one that leaves `up` out of a `PUT` keeps it. The same container is no move (`204`).
 - The move is one transaction with the rest of the write: the resource leaves one container's `items`
   and joins the other's, both containers get new `ETag`s, and the resource and every descendant keep
-  their content, linkset metadata and ACL (whose IRIs naming them are rewritten to follow them).
+  their content, linkset metadata, description and ACL (only the ACL's IRIs naming them are rewritten
+  to follow them; content and user-defined metadata are "unaffected by the move").
 - It needs delete permission on the resource — for a container, on everything in it, as a recursive
   `DELETE` would — and create (append) permission in the destination, besides the write permission
   every linkset write needs. Nothing is moved partially.
@@ -557,7 +574,7 @@ curl -i -X PATCH http://localhost:8080/notes/list.txt.meta \
   resource or in another storage, a container into itself or a descendant, a type
   `lws.move.applies-to` leaves out, or any `up` change when moving is off. A destination that does not
   exist is refused as a create there would be.
-- The previous IRI, its `.meta` and its `.acl` answer `GET`/`HEAD` with `301` to the new ones — for a
+- The previous IRI, its `.meta`, `.desc` and `.acl` answer `GET`/`HEAD` with `301` to the new ones — for a
   client that may read the resource there; anyone else gets what they got before.
 - Subscribers hear one `Move` activity (`origin` the old container, `target` the new one) if they may
   read the resource where it went, a `Delete` of the old IRI if they could read it only where it was.
@@ -1067,9 +1084,9 @@ per-member authorization filtering of listings by
 
 The notable limitations and deliberate design choices are summarised below.
 
-- Tracks the LWS **editor's drafts** — currently those of 3 December 2026 (`w3c/lws-protocol` @
-  `c301ba4`: the core and OpenID Connect Working Drafts of 3 December, and the editor's drafts of the
-  LWS OAuth Profile and the two access specifications); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
+- Tracks the LWS **editor's drafts** — currently those of 14 December 2026 (`w3c/lws-protocol` @
+  `dee55cc`: the core Working Draft of 14 December, the OpenID Connect suite's of 3 December, and the
+  editor's drafts of the LWS OAuth Profile and the two access specifications); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
   lists the deliberate departures.
 - The **storage URI is the root container's URI**, as lws10-core permits, so `/` has two
   representations chosen by `Accept`: the storage description by default, the root listing for a

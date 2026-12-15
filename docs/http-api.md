@@ -20,8 +20,9 @@ nav_order: 5
 | `PUT` | any IRI | Create (new) or replace (existing) at that exact IRI; replacing MUST be conditional. The parent container must already exist (`404` otherwise; `409` if the parent is not a container). A reserved path is refused with `409`; an existing container with `409` (its representation is its membership); a `Link: rel="type"` that contradicts the IRI's own shape with `400`. |
 | `PATCH` | RDF or JSON resource | RDF: `application/sparql-update` only (JSON Merge Patch is not defined over RDF and is not accepted there); JSON & linkset: `application/json-patch+json` (RFC 6902, the format lws10-core requires) or `application/merge-patch+json` (RFC 7396). See [Metadata & Linksets](metadata-linksets.md). |
 | `DELETE` | any resource | Delete (non-empty container → `409`, or recursive with `Depth: infinity`); removes the resource's metadata too. |
-| `GET`/`HEAD`/`PATCH`/`PUT`/`OPTIONS` | `<resource>.meta` | The resource's linkset (metadata) resource — see [Metadata & Linksets](metadata-linksets.md); changing its `up` link [moves the resource](metadata-linksets.md#moving-a-resource). |
-| `GET`/`HEAD` | a moved resource's previous IRI (or its `.meta`/`.acl`) | `301` to where it is now, for a client that may read it there; otherwise what it answered before. |
+| `GET`/`HEAD`/`PATCH`/`PUT`/`OPTIONS` | `<resource>.meta` | The resource's linkset resource — its links, which are also its `Link` headers; read-only links cannot be changed (`409`) — see [Metadata & Linksets](metadata-linksets.md); changing its `up` link [moves the resource](metadata-linksets.md#moving-a-resource). |
+| `GET`/`HEAD`/`PUT`/`PATCH`/`OPTIONS` | `<resource>.desc` | The resource's auxiliary description resource: RDF about it, `text/turtle` unless negotiated, `PATCH` with SPARQL Update, writes conditional; no `DELETE` (`405`) — see [The description resource](metadata-linksets.md#the-description-resource). |
+| `GET`/`HEAD` | a moved resource's previous IRI (or its `.meta`/`.desc`/`.acl`) | `301` to where it is now, for a client that may read it there; otherwise what it answered before. |
 | `OPTIONS` | any | `Allow`, `Accept-Post`, `Accept-Patch`, `Want-Content-Digest`. |
 | `POST` | `<system-prefix>/token` | OAuth 2.0 Token Exchange (RFC 8693) at the embedded authorization server — see [Authentication](authentication.md). |
 | `GET` | `/.well-known/lws-configuration` | The embedded authorization server's metadata (RFC 8414). |
@@ -42,6 +43,7 @@ Several namespaces belong to the server, and no resource may be created or repla
 |---|---|
 | any name ending `.acl` | the access-control resource of its target |
 | any name ending `.meta` | the linkset (metadata) resource of its target |
+| any name ending `.desc` | the description resource of its target (since 14 December 2026; a resource stored under such a name before keeps its address, and the server warns at startup) |
 | `lws.system-prefix` (default `/.lws`) and below | the storage description, JWKS, token endpoint, subscriptions, type index/search, access requests/grants |
 | `/app` and `/callback` and below | the management console and the OIDC login callback |
 | `/.well-known/lws-configuration`, `/.well-known/oauth-protected-resource` and `/.well-known/acme-challenge` and below | the authorization server metadata, the protected resource metadata and the ACME HTTP-01 responder |
@@ -55,7 +57,11 @@ Responses carry `ETag`, `Last-Modified`, and `Link` relations: `rel="type"` — 
 models, `https://www.w3.org/ns/lws#Container`/`#DataResource`, and any type the resource's metadata
 declares —, `rel="https://www.w3.org/ns/lws#storage"` to the storage URI (on every `GET` and `HEAD`
 of a storage resource, linksets, ACLs and the server's own containers included), `rel="up"` (parent
-container, non-root), and `rel="linkset"` (the metadata resource); WAC adds `rel="acl"`.
+container, non-root), `rel="linkset"` (the metadata resource) and `rel="describedby"` (the description
+resource); WAC adds `rel="acl"`. A `GET` or `HEAD` also carries every other link of the resource's
+linkset — its user-defined links with their attributes, and links about other anchors with an `anchor`
+parameter — as lws10-core requires since 14 December 2026, and honours `Prefer: include="…"` /
+`omit="…"` for all but `linkset`, `up`, `type` and the storage link (`Vary: Prefer`).
 
 - `If-None-Match` / `If-Modified-Since` → `304 Not Modified`.
 - `If-Match` (stale) → `412 Precondition Failed`. A precondition against a resource that does not
