@@ -196,7 +196,7 @@ class AuthenticationFilterTest {
         filter(config(true)).doFilter(requestWith("Bearer not.a.token"), elsewhere, mock(FilterChain.class));
         verify(elsewhere).sendError(eq(HttpServletResponse.SC_UNAUTHORIZED), anyString());
         verify(elsewhere).setHeader(eq("WWW-Authenticate"),
-                argThat(c -> c.startsWith("DPoP resource_metadata=\"" + BASE
+                argThat(c -> c.startsWith("DPoP realm=\"" + BASE + "/\", resource_metadata=\"" + BASE
                         + "/.well-known/oauth-protected-resource/doc\"")));
     }
 

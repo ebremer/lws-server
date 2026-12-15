@@ -195,12 +195,16 @@ public final class HttpSupport {
      * use. The parameter is left out only when this storage names no authorization server at all,
      * which configuration warns about: there is then no conforming metadata to point to.
      *
-     * <p>After it, while {@code lws.oauth.legacy-challenge} is on (the default), come the two
-     * parameters the drafts of 5 October 2026 required instead and the current ones no longer
-     * mention: {@code as_uri}, the issuer of the first authorization server, and {@code realm}, the
-     * storage URI. lws10-core lets a challenge carry other parameters, and clients written against
-     * those drafts still look for them. A DPoP challenge also lists the proof algorithms this server
-     * verifies (RFC 9449 §7.1), and a refusal of a presented credential its error.
+     * <p>And {@code realm} (RFC 9110 §11.5), always, first: the LWS OAuth Profile, since
+     * w3c/lws-protocol #325 (15 December 2026), requires it of every conforming challenge — "an
+     * absolute URI that identifies the protection space to which the requested resource belongs ...
+     * An access token for the requested resource is audience-restricted to its realm URI". This
+     * server's protection space is the storage, so the realm is the storage URI, the audience of
+     * every access token it accepts; it had been sent only for clients of the drafts of 5 October,
+     * which named it too, while {@code lws.oauth.legacy-challenge} was on. That switch now governs
+     * {@code as_uri} alone, the issuer of the first authorization server, which no current draft
+     * names. A DPoP challenge also lists the proof algorithms this server verifies (RFC 9449 §7.1),
+     * and a refusal of a presented credential its error.
      *
      * @param request          the refused request, whose URL {@code resource_metadata} describes
      * @param error            an RFC 6750 error code, or {@code null} for a bare challenge
@@ -209,17 +213,15 @@ public final class HttpSupport {
     public static String challenge(String scheme, LwsConfiguration config, HttpServletRequest request,
             String error, String errorDescription) {
         List<String> params = new ArrayList<>();
+        params.add("realm=\"" + quote(config.storageIri()) + '"');
         String as = config.primaryAuthorizationServer();
         if (as != null) {
             params.add("resource_metadata=\"" + quote(ProtectedResourceMetadataServlet.metadataUrl(
                     config, requestPath(request), request.getQueryString())) + '"');
         }
-        if (config.oauthLegacyChallenge()) {
-            // SAML2 never named an authorization server: the assertion is presented here directly.
-            if (as != null && !scheme.equalsIgnoreCase("SAML2")) {
-                params.add("as_uri=\"" + quote(as) + '"');
-            }
-            params.add("realm=\"" + quote(config.storageIri()) + '"');
+        // SAML2 never named an authorization server: the assertion is presented here directly.
+        if (config.oauthLegacyChallenge() && as != null && !scheme.equalsIgnoreCase("SAML2")) {
+            params.add("as_uri=\"" + quote(as) + '"');
         }
         if (scheme.equalsIgnoreCase("DPoP")) {
             params.add("algs=\"" + DPOP_ALGS + '"');

@@ -37,6 +37,12 @@ import com.ebremer.lws.server.vocab.LWS;
  * Profile</a>. Each is a JSON-LD document in the LWS profile persisted (with the server-assigned
  * {@code id}) in a dedicated graph; the endpoints behave as LWS containers.
  *
+ * <p>Since w3c/lws-protocol #324 (15 December 2026) a policy is an ODRL {@code Request} or
+ * {@code Agreement} of that profile, with its action, assignee, assigner, targets and constraints in
+ * {@code permission}s; {@link OdrlAccessProfile} validates and evaluates those. The form the profile had
+ * before — an {@code AccessPolicy} with them at its top level, described below — is still accepted,
+ * stored and enforced exactly as it was (divergence 17), so grants already issued keep their meaning.
+ *
  * <p>Grants are <em>enforced</em> by {@code GrantAuthorizer}, which calls
  * {@link #grants(LwsPrincipal, String, AclMode, Instant)}: an active grant whose {@code action}
  * covers the requested mode, whose {@code assignee} is the principal (or the public
@@ -204,8 +210,14 @@ public final class AccessService {
         });
     }
 
-    /** The media type and types of a grant target, loaded lazily for constraint evaluation. */
-    private record TargetMetadata(String mediaType, Set<String> types) {
+    /**
+     * The media type and types of a grant target, loaded lazily for constraint evaluation:
+     * {@code linkTypes} are those of its {@code Link: rel="type"} headers (the structural ones and
+     * those its metadata declares), which the LWS ODRL profile's {@code type} refinement is defined
+     * over; {@code types} add the {@code rdf:type}s its RDF content asserts, which the earlier
+     * {@code AccessPolicy} form's {@code type} constraint has always counted.
+     */
+    private record TargetMetadata(String mediaType, Set<String> linkTypes, Set<String> types) {
     }
 
     /**
@@ -267,8 +279,8 @@ public final class AccessService {
     public Record create(LwsPrincipal creator, Kind kind, byte[] body) {
         JsonObject doc = parseObject(body);
         String id = endpoint(kind) + "/" + UUID.randomUUID();
-        JsonObject normalized = normalize(doc, kind, id);
         String creatorWebId = creator == null ? null : creator.webId();
+        JsonObject normalized = normalize(doc, kind, id, creatorWebId);
         rdf.writeDo(conn -> {
             ParameterizedSparqlString u = new ParameterizedSparqlString();
             u.setCommandText("INSERT DATA { GRAPH ?g { ?s a ?t . ?s ?creatorP ?creator . ?s ?jsonP ?json } }");
@@ -511,6 +523,15 @@ public final class AccessService {
 
     private boolean policyAuthorizes(JsonObject policy, LwsPrincipal principal, String iri, AclMode mode,
             Instant now, Supplier<TargetMetadata> target) {
+        if (OdrlAccessProfile.isOdrlPolicy(policy)) {
+            // Link-header types only: "the type URLs expressed in the HTTP Link headers of a Storage
+            // Resource". A document's own rdf:type claims, about itself or any fragment of it, are
+            // not what a refinement on its type means.
+            return OdrlAccessProfile.authorizes(policy, principal, iri, mode, now, () -> {
+                TargetMetadata t = target.get();
+                return new OdrlAccessProfile.Subject(t.mediaType(), t.linkTypes());
+            });
+        }
         return typeIncludes(policy, "AccessPolicy")
                 && assigneeMatches(policy, principal)
                 && actionGrants(policy, mode)
@@ -662,7 +683,7 @@ public final class AccessService {
         return rdf.read(conn -> {
             LwsResource resource = registry.find(conn, iri).orElse(null);
             if (resource == null) {
-                return new TargetMetadata(null, Set.of());
+                return new TargetMetadata(null, Set.of(), Set.of());
             }
             Set<String> types = advertisedTypes(resource.type());
             // And the types its metadata declares: those are advertised as Link: rel="type" too, and
@@ -672,6 +693,7 @@ public final class AccessService {
             if (meta != null) {
                 types.addAll(meta.declaredTypes(conn, iri));
             }
+            Set<String> linkTypes = Set.copyOf(types);
             ParameterizedSparqlString q = new ParameterizedSparqlString();
             q.setCommandText("""
                     SELECT DISTINCT ?t WHERE {
@@ -684,7 +706,7 @@ public final class AccessService {
                     types.add(row.getResource("t").getURI());
                 }
             });
-            return new TargetMetadata(resource.contentType(), types);
+            return new TargetMetadata(resource.contentType(), linkTypes, types);
         });
     }
 
@@ -733,7 +755,14 @@ public final class AccessService {
             if (policyValue.getValueType() != JsonValue.ValueType.OBJECT) {
                 continue;
             }
-            String assignee = string(policyValue.asJsonObject(), "assignee");
+            JsonObject policy = policyValue.asJsonObject();
+            if (OdrlAccessProfile.isOdrlPolicy(policy)) {
+                // Every permission's assignee: an index that missed one would hide the grant from
+                // that assignee (storedGrants filters on it), denying what it grants.
+                out.addAll(OdrlAccessProfile.assignees(policy));
+                continue;
+            }
+            String assignee = string(policy, "assignee");
             if (assignee != null && isAbsoluteUri(assignee)) {
                 out.add(assignee);
             }
@@ -795,7 +824,7 @@ public final class AccessService {
 
     // ----- validation / parsing -----
 
-    private JsonObject normalize(JsonObject doc, Kind kind, String id) {
+    private JsonObject normalize(JsonObject doc, Kind kind, String id, String creatorWebId) {
         String term = kind == Kind.REQUEST ? "AccessRequest" : "AccessGrant";
         // REQUIRED (lws10-core 11.2): a document without its type is refused, as one with the
         // wrong type is, rather than having the type filled in for it.
@@ -825,24 +854,54 @@ public final class AccessService {
                 || doc.getJsonArray("access").isEmpty()) {
             throw LwsException.badRequest("\"access\" is required and must be a non-empty array");
         }
-        for (JsonValue policyValue : doc.getJsonArray("access")) {
+        jakarta.json.JsonArray policies = doc.getJsonArray("access");
+        jakarta.json.JsonArrayBuilder access = Json.createArrayBuilder();
+        boolean odrl = false;
+        for (int i = 0; i < policies.size(); i++) {
+            JsonValue policyValue = policies.get(i);
             if (policyValue.getValueType() != JsonValue.ValueType.OBJECT) {
                 throw LwsException.badRequest("each \"access\" entry must be an object");
             }
-            validatePolicy(policyValue.asJsonObject());
+            JsonObject policy = policyValue.asJsonObject();
+            if (OdrlAccessProfile.isOdrlPolicy(policy)) {
+                // ODRL requires a Policy to have a unique uid, minted from the document's id as the
+                // profile's examples have it (see OdrlAccessProfile.validate).
+                String uid = id + (policies.size() == 1 ? "#policy" : "#policy-" + (i + 1));
+                if (kind == Kind.GRANT && creatorWebId == null) {
+                    throw LwsException.badRequest("a grant must be issued by an identified agent");
+                }
+                access.add(OdrlAccessProfile.validate(policy, kind == Kind.GRANT ? creatorWebId : null, uid,
+                        iri -> Iris.toPath(config.baseUri(), iri) != null));
+                odrl = true;
+            } else {
+                if (!config.accessAcceptEarlierProfile()) {
+                    throw LwsException.badRequest("each access policy must be an ODRL \"Request\" or "
+                            + "\"Agreement\" of " + LWS.ODRL_PROFILE + " (lws.access.accept-earlier-profile is off)");
+                }
+                validatePolicy(policy);
+                access.add(policy);
+            }
         }
         JsonObjectBuilder builder = Json.createObjectBuilder(doc);
+        builder.add("access", access);
         if (!doc.containsKey("@context")) {
-            builder.add("@context", LWS.JSON_CONTEXT);
+            builder.add("@context", odrl ? OdrlAccessProfile.contexts() : Json.createValue(LWS.JSON_CONTEXT));
+        } else if (odrl && !OdrlAccessProfile.hasContexts(doc.get("@context"))) {
+            // lws10-access: a document whose policies use the ODRL profile "MUST include an @context
+            // property whose value includes both" contexts.
+            throw LwsException.badRequest("\"@context\" must include " + LWS.JSON_CONTEXT + " and "
+                    + OdrlAccessProfile.ODRL_CONTEXT);
         }
         builder.add("type", Json.createArrayBuilder().add(term));
         builder.add("id", id);
         return builder.build();
     }
 
+    /** A policy of the earlier form (divergence 17); {@link OdrlAccessProfile#validate} checks the current one. */
     private void validatePolicy(JsonObject policy) {
         if (!typeIncludes(policy, "AccessPolicy")) {
-            throw LwsException.badRequest("each access policy type must include \"AccessPolicy\"");
+            throw LwsException.badRequest("each access policy must be an ODRL \"Request\" (in a request) or "
+                    + "\"Agreement\" (in a grant) of " + LWS.ODRL_PROFILE + ", or of the earlier form, \"AccessPolicy\"");
         }
         List<String> actions = strings(policy, "action");
         if (actions.isEmpty()) {

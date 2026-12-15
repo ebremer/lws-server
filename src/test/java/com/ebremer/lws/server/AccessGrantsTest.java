@@ -363,7 +363,9 @@ class AccessGrantsTest {
             JsonObject s = v.asJsonObject();
             serviceTypes.add(s.getString("type"));
             if (s.getString("type").equals("AccessGrantService") && s.containsKey("conformsTo")) {
-                conformsTo = s.getJsonArray("conformsTo").getString(0).equals("https://www.w3.org/ns/lws#AccessProfile");
+                // The ODRL profile's URL first (#324, 15 December 2026), then the earlier form's.
+                conformsTo = s.getJsonArray("conformsTo").getString(0).equals("https://www.w3.org/TR/lws10-odrl-profile/")
+                        && s.getJsonArray("conformsTo").getString(1).equals("https://www.w3.org/ns/lws#AccessProfile");
             }
         }
         assertTrue(serviceTypes.contains("AccessRequestService"), doc.toString());

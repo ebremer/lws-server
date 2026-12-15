@@ -3095,3 +3095,52 @@ was done with each:
     description served at the root carries only the storage link: it is unauthenticated, and the root's
     user links are not everyone's to read (divergence 1). Description writes go through `RdfIO` and its
     JSON-LD policy; divergence 2 covers description resources.
+
+# Design review of #324 — the access profile as an ODRL profile (2026-12-15)
+
+w3c/lws-protocol #324 (15 December 2026) made the LWS ODRL Access Profile a valid ODRL profile: policies
+as ODRL `Request`s and `Agreement`s with `permission`s, a single target covering one resource only, asset
+collections with `format` and `type` refinements, a create through a collection judged by what it creates.
+COMPLIANCE.md's "Re-review of 15 December 2026" has what the server does. The design went to an adversarial
+reviewer (read-only, no build) before the enforcement code was written; its twelve findings, and what was
+done with each:
+
+1. **Fatal — in owner mode, what a grantee creates is the grantee's.** `ownerFor` made the creator the
+   owner, and an owner may read, replace, delete and control what it owns. A grant to create directly in
+   `/inbox/` let the grantee create a container there and then anything beneath it; a JPEG-only collection
+   let it create a JPEG and replace it with anything. It held for the earlier form's container grants too.
+   **Fixed**: `Authorizer.allowsUnaided` asks the base authorizer alone, and a resource created through a
+   grant alone belongs to its container's owner. `OdrlAccessProfileTest` fails two tests without it.
+2. **Serious — the description of a created resource did not match what is stored.** The design took the
+   request's `Content-Type` and raw `Link` types; a container is stored with no media type, an RDF hint
+   stores Turtle, a missing type `application/octet-stream`, and only anchor-less declarable types are kept.
+   **Fixed**: `ResourceService.describeIncoming` resolves the type by the write's own rule and gives the
+   stored media type and the structural plus declarable types; the servlet sets it for `POST` and `PUT`
+   only, before the pre-body check.
+3. **Serious — `type` refinements counted content `rdf:type`s**, fragments included, where the profile says
+   the types of the `Link` headers. **Fixed**: the new form reads structural and declared types only; the
+   earlier form keeps its wider set.
+4. **Serious — `format`/`type` constraints on a create were judged against the container.** **Fixed**:
+   refused as constraints (`400`); the profile defines them as refinements.
+5. **Serious — `modify` let a resource leave its collection** (a JPEG replaced by HTML). **Fixed**: a write
+   that replaces content must satisfy the refinements with the media type and types it puts in place.
+6. **Serious — ODRL members the server does not enforce** (`prohibition`, `obligation`, `duty`,
+   `conflict`, `inheritFrom`) **would be stored and ignored**, granting more than the policy says. **Fixed**:
+   every object is checked against the members the profile defines; anything else is `400`.
+7. **Serious — the client-visibility filter did not pair assignee and constraint per permission.** Already
+   fixed in the code as written: visible when some permission naming the assignee is satisfied by the client.
+8. **Minor — a `profile` array could name an unrecognised profile beside this one**, where ODRL has a
+   processor stop. **Fixed**: this profile, alone.
+9. **Minor — client-supplied `uid`s** could collide or name another record's policy. **Fixed**: the server
+   mints every `uid` from the document's id.
+10. **Minor — policy-level `assignee`/`target`/`action`** (ODRL's shared rule members) would be dropped
+    silently. **Fixed** by 6.
+11. **Minor — an existence oracle**: `absent()` answers `404` to whoever may read the parent, on the premise
+    that its listing shows the child or not; a read grant on a single container lets an anonymous client
+    tell a hidden member (`401`) from an absent one (`404`). **Recorded, not fixed**: the same class as the
+    Web Access Control case under *What this does NOT close*, and closing it means a different premise for
+    `absent()` everywhere.
+12. **Minor — conventions.** Divergence 8 retired (the profile requires a target now); divergence 9 updated
+    for the ODRL context; accepting new grants of the earlier form is behind
+    `lws.access.accept-earlier-profile` (default on, stored grants enforced either way); a grant's
+    `assigner` must be its issuer, whose authority is the one the grant carries.

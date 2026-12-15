@@ -32,10 +32,12 @@ It implements:
   [ODRL Access Profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/) (a section of the core until
   3 December 2026) — `AccessRequestService`/`AccessGrantService`; grants are enforced and revocable.
 
-> **Specification baseline:** the LWS drafts of **14 December 2026** (`w3c/lws-protocol` @ `dee55cc`,
-> the core Working Draft published that day: resource metadata in a section of its own — read-only
-> `linkset`, `describedby` and storage links, links anchored anywhere, every linkset link a `Link`
-> header, and a description resource per resource). Before it, the drafts of 3 December (`c301ba4`:
+> **Specification baseline:** the LWS drafts of **15 December 2026** (`w3c/lws-protocol` @ `c7e94f0`,
+> the core Working Draft published that day: the LWS OAuth Profile's `realm` in every challenge and the
+> requested URL as a token's `resource`, and the access profile as a valid ODRL profile). Before it, the
+> drafts of 14 December (`dee55cc`: resource metadata in a section of its own — read-only `linkset`,
+> `describedby` and storage links, links anchored anywhere, every linkset link a `Link` header, and a
+> description resource per resource), of 3 December (`c301ba4`:
 > access requests and grants in specifications of their own, and an ID token's `aud` must include its
 > client), of 30 November (`81768d3`: JSON-LD in the LWS profile, `application/cid`, representations, the LWS
 > OAuth Profile), 9 November (`db64f56`: a create in a missing container is *Target Not Found*),
@@ -200,7 +202,8 @@ exception. Key settings:
 | `lws.oauth.access-token-lifetime-seconds` | `300` | Lifetime of the access tokens it issues (1–3600; never longer than the exchanged credential) |
 | `lws.oauth.trusted-issuers` | | External authorization servers whose RFC 9068 access tokens are also accepted |
 | `lws.oauth.accept-authentication-credentials` | `true` | Also accept an authentication credential presented directly (the pre-baseline behaviour) |
-| `lws.oauth.legacy-challenge` | `true` | Also put `as_uri` and `realm` in every `401` challenge, after `resource_metadata`, for clients of the drafts before 19 October 2026; `false` sends `resource_metadata` alone |
+| `lws.oauth.legacy-challenge` | `true` | Also put `as_uri` in every `401` challenge, after `realm` and `resource_metadata` (which every challenge carries), for clients of the drafts before 19 October 2026; `false` sends `realm` and `resource_metadata` alone |
+| `lws.access.accept-earlier-profile` | `true` | Still accept access requests and grants in the form the access profile had before 15 December 2026 (`AccessPolicy`); stored ones are enforced either way |
 | `lws.move.applies-to` | `DataResource,Container` | What a client may move between containers by changing its `up` link (the `MoveResource` capability's `appliesTo`); `DataResource` alone keeps containers in place, empty or `none` turns moving off (every `up` change is then `409`) |
 | `lws.notifications.include-actor` | `false` | Name the agent that made a change in notifications (lws10-core: omit by default) |
 | `lws.dpop.require-nonce` | `false` | Require a server-issued nonce in DPoP proofs (RFC 9449 §8) |
@@ -478,11 +481,12 @@ requires since 14 December 2026. `If-None-Match`/`If-Modified-Since`
 refused with `428 Precondition Required`; a write exceeding `lws.quota.max-bytes` is refused with
 `507 Insufficient Storage`. Errors are returned as `application/problem+json` (RFC 9457).
 
-A `401` carries the LWS OAuth Profile's challenge — `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource<path>"`
-(RFC 9728; the same for `DPoP`, with its `algs`), followed by `as_uri` and `realm` for clients of the
-earlier drafts unless `lws.oauth.legacy-challenge=false` — and the link to the storage. The metadata
-names the authorization servers, and the storage link is the `resource` to ask a token for, so a client
-gets an access token without a hardcoded URI.
+A `401` carries the LWS OAuth Profile's challenge — `WWW-Authenticate: Bearer realm="<storage URI>", resource_metadata="<origin>/.well-known/oauth-protected-resource<path>"`
+(RFC 9728; the same for `DPoP`, with its `algs`), followed by `as_uri` for clients of the earlier
+drafts unless `lws.oauth.legacy-challenge=false` — and the link to the storage. The metadata names the
+authorization servers; the URL requested is the `resource` to ask a token for, and the `realm` is what
+the token's `aud` must include (the profile since 15 December 2026, #325), so a client gets an access
+token without a hardcoded URI.
 
 **The storage description** is a W3C controlled identifier document (lws10-core, Storage Description
 Resource), served as `application/cid` at the storage URI — this server's root URI, `/` — and at
@@ -609,9 +613,9 @@ credential for an access token at an authorization server, and presents the toke
 This server embeds one (`lws.oauth.enabled`, on by default):
 
 ```bash
-# what a 401 says: where the metadata naming the authorization server is, and (Link) which storage to ask for
+# what a 401 says: the realm (the token's audience) and where the metadata naming the authorization server is
 curl -si http://localhost:8080/private | grep -iE 'www-authenticate|^link'
-#   WWW-Authenticate: Bearer resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource/private", as_uri=..., realm=...
+#   WWW-Authenticate: Bearer realm="http://localhost:8080/", resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource/private", as_uri=...
 #   Link: <http://localhost:8080/>; rel="https://www.w3.org/ns/lws#storage"
 curl -s http://localhost:8080/.well-known/oauth-protected-resource/private   # RFC 9728 metadata
 #   {"resource":"http://localhost:8080/private","authorization_servers":["http://localhost:8080"],...}
@@ -619,11 +623,11 @@ curl -s http://localhost:8080/.well-known/oauth-protected-resource/private   # R
 curl -s http://localhost:8080/.well-known/lws-configuration     # RFC 8414 metadata
 curl -s http://localhost:8080/.lws/token \
      -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-     --data-urlencode resource=http://localhost:8080/ \
+     --data-urlencode resource=http://localhost:8080/private \
      --data-urlencode subject_token="$CREDENTIAL" \
      -d subject_token_type=urn:ietf:params:oauth:token-type:jwt
 #   {"access_token":"eyJ...","issued_token_type":"urn:ietf:params:oauth:token-type:access_token",
-#    "token_type":"Bearer","expires_in":300}
+#    "token_type":"Bearer","expires_in":300}     -- aud: the realm, http://localhost:8080/
 ```
 
 The token endpoint validates the `subject_token` with the suite its `subject_token_type` names
@@ -874,25 +878,33 @@ representation, of `format` `application/ld+json;profile="https://www.w3.org/ns/
 
 ```json
 POST /.lws/access-grants            Content-Type: application/ld+json;profile="https://www.w3.org/ns/lws/v1"   (storage controller)
-{ "@context": "https://www.w3.org/ns/lws/v1", "type": ["AccessGrant"], "storage": "http://localhost:8080/",
-  "access": [ { "type": ["AccessPolicy"], "action": ["read"], "assignee": "https://bob.example/me",
-               "target": { "type": "StorageResource", "value": ["http://localhost:8080/doc"] } } ] }
+{ "@context": ["https://www.w3.org/ns/lws/v1", "https://www.w3.org/ns/lws/odrl/v1"],
+  "type": ["AccessGrant"], "storage": "http://localhost:8080/",
+  "access": [ { "type": ["Agreement"], "profile": "https://www.w3.org/TR/lws10-odrl-profile/",
+                "permission": [ { "action": ["read"], "assigner": "https://owner.example/me",
+                                  "assignee": "https://bob.example/me",
+                                  "target": { "type": "AssetCollection", "source": "http://localhost:8080/docs/" } } ] } ] }
 ```
 
-A grant is **enforced** by a grant-aware authorizer layered over the base model (owner or WAC): the
-operation is permitted if the base permits it *or* an active grant authorizes it, so the assignee
-can act on the targets without any ACL edit, and deleting the grant withdraws the access
-immediately. Actions map to operations (`read`→GET/HEAD, `modify`→PUT/PATCH, `create`→POST,
-`delete`→DELETE); `assignee` may be `http://xmlns.com/foaf/0.1/Agent` for public access; a `target`
-`value` matches a resource exactly or, for a container value, its subtree, and the target's matcher
-`type` narrows that: `StorageResource` (the default) matches any resource, `DataResource` and
-`Container` only their own kind, and any other matcher is refused at creation. Constraints are
-evaluated fail-closed — `dateTime`, `client`, `format`, `type` and `purpose` are honoured (`format`
-and `type` from the target's metadata, `type` including the types its `Link` headers declare;
-`purpose` from a client-declared `LWS-Purpose` request header); `mediaType`, the `format` operand's
-name before August 2026, is still honoured. Grants never confer `Control`. As lws10-core's privacy
-considerations advise, a grant with a `client` constraint is not shown to its assignee through a
-different client.
+Each policy is an ODRL `Agreement` (in a grant) or `Request` (in a request) of the LWS ODRL Access
+Profile, as it became on 15 December 2026 (#324): its `permission`s give `action`, `assignee`,
+`assigner` (in a grant, the issuer) and `target`s. A grant is **enforced** by a grant-aware authorizer
+layered over the base model (owner or WAC): the operation is permitted if the base permits it *or* an
+active grant authorizes it, so the assignee can act on the targets without any ACL edit, and deleting
+the grant withdraws the access immediately. Actions map to operations (`read`→GET/HEAD,
+`modify`→PUT/PATCH, `create`→POST, `delete`→DELETE); `assignee` may be
+`http://xmlns.com/foaf/0.1/Agent` for public access. A target URI covers exactly that resource — a
+container's, not its members; an `AssetCollection` covers its `source` container and everything beneath
+it that satisfies its `format` and `type` refinements (`type` as the resource's `Link: rel="type"`
+headers give it); a create through a refined collection is judged by the resource the write will store,
+and a replacement by what it puts in place. Constraints (`client`, `purpose`, `dateTime`) are evaluated
+fail-closed, and anything the profile does not define — a `prohibition`, a `duty` — is refused at
+creation rather than stored and not enforced. Grants never confer `Control`, and a resource created
+through a grant alone belongs to its container's owner, not the grantee. A grant with a `client`
+constraint is not shown to its assignee through a different client. The earlier form (an
+`AccessPolicy` with a `StorageResource`/`DataResource`/`Container` target matcher, a container value
+covering its subtree) is still accepted, unless `lws.access.accept-earlier-profile=false`, and enforced
+as before. See [Access Requests & Grants](docs/access-requests.md).
 
 A grant carries only the authority of the agent who issued it, and that authority is **re-checked at
 every evaluation** rather than trusted from issuance: remove an issuer from `lws.owners`, or revoke
@@ -900,7 +912,7 @@ its `acl:Control` in the root ACL, and every grant it ever made stops authorizin
 request, with no restart and no record to clean up. (So an owner rotation is also a grant
 revocation — re-issue anything you meant to keep.) Issuance itself requires a configured controller,
 so it is refused outright while `lws.owners` is empty. `storage` must name this storage and every
-`target.value` must be inside it, checked at creation. The server logs the number of stored grants
+target must be inside it, checked at creation. The server logs the number of stored grants
 at startup, and how many are inert because their issuer no longer controls the storage — a grant
 appears in no owner list and no ACL, so that count is the only place an operator inheriting a
 storage would see one. Audit them at `/.lws/access-grants`.
@@ -1084,8 +1096,8 @@ per-member authorization filtering of listings by
 
 The notable limitations and deliberate design choices are summarised below.
 
-- Tracks the LWS **editor's drafts** — currently those of 14 December 2026 (`w3c/lws-protocol` @
-  `dee55cc`: the core Working Draft of 14 December, the OpenID Connect suite's of 3 December, and the
+- Tracks the LWS **editor's drafts** — currently those of 15 December 2026 (`w3c/lws-protocol` @
+  `c7e94f0`: the core Working Draft of 15 December, the OpenID Connect suite's of 3 December, and the
   editor's drafts of the LWS OAuth Profile and the two access specifications); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
   lists the deliberate departures.
 - The **storage URI is the root container's URI**, as lws10-core permits, so `/` has two

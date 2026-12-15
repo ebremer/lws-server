@@ -17,15 +17,18 @@ presented directly (see [below](#credentials-presented-directly)).
 
 ## Discovering where to authenticate
 
-A request that needs authentication and has none is answered `401` with a challenge whose
-`resource_metadata` is the URL of the **protected resource metadata** ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728))
-of the URL requested, plus the storage's `Link: rel="https://www.w3.org/ns/lws#storage"`. The metadata
-names the authorization servers; the storage link is the `resource` to ask a token for:
+A request that needs authentication and has none is answered `401` with a challenge whose `realm`
+is the protection space the URL belongs to — this storage, whose URI is the audience of every access
+token it accepts — and whose `resource_metadata` is the URL of the **protected resource metadata**
+([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)) of the URL requested, plus the storage's
+`Link: rel="https://www.w3.org/ns/lws#storage"`. The metadata names the authorization servers; the URL
+requested is the `resource` to ask a token for, and the token's `aud` must include the `realm` (the LWS
+OAuth Profile since w3c/lws-protocol #325, 15 December 2026):
 
 ```bash
 curl -si http://localhost:8080/private | grep -iE 'www-authenticate|^link'
-#   WWW-Authenticate: Bearer resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource/private", as_uri="http://localhost:8080", realm="http://localhost:8080/"
-#   WWW-Authenticate: DPoP resource_metadata="…", as_uri="http://localhost:8080", realm="http://localhost:8080/", algs="ES256 …"
+#   WWW-Authenticate: Bearer realm="http://localhost:8080/", resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource/private", as_uri="http://localhost:8080"
+#   WWW-Authenticate: DPoP realm="http://localhost:8080/", resource_metadata="…", as_uri="http://localhost:8080", algs="ES256 …"
 #   Link: <http://localhost:8080/>; rel="https://www.w3.org/ns/lws#storage"
 curl -s http://localhost:8080/.well-known/oauth-protected-resource/private
 #   {"resource":"http://localhost:8080/private","authorization_servers":["http://localhost:8080"],
@@ -36,8 +39,9 @@ curl -s http://localhost:8080/.well-known/oauth-protected-resource/private
 The metadata is the same document for every path, stored or not, and needs no authentication; its
 `resource` is the URL requested, character for character, as a client checks it to be.
 `authorization_servers` lists the embedded server first, then `lws.oauth.trusted-issuers`. The
-`as_uri` and `realm` that follow `resource_metadata` are what the drafts before 19 October 2026
-required; they stay for clients written against those drafts until `lws.oauth.legacy-challenge=false`.
+`as_uri` that follows is what the drafts before 19 October 2026 required (with `realm`, which the profile
+requires again); it stays for clients written against those drafts until
+`lws.oauth.legacy-challenge=false`.
 Behind a path prefix the proxy routes the well-known path too — see [Deployment](deployment.md#under-a-path-prefix).
 When a token was presented and refused, the challenge also carries an `error`.
 
@@ -56,7 +60,7 @@ baseline:
 curl -s http://localhost:8080/.well-known/lws-configuration        # RFC 8414 metadata
 curl -s http://localhost:8080/.lws/token \
      -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-     --data-urlencode resource=http://localhost:8080/ \
+     --data-urlencode resource=http://localhost:8080/private \
      --data-urlencode subject_token="$CREDENTIAL" \
      -d subject_token_type=urn:ietf:params:oauth:token-type:jwt
 #   {"access_token":"eyJ...","issued_token_type":"urn:ietf:params:oauth:token-type:access_token",
@@ -78,9 +82,11 @@ the `azp` claim (lws10-authn-openid). A plain client ID such as `my-app` is refu
 `invalid_request` — *"the credential names no client, or its client is not a URI"* — so register
 the client at the identity provider under a URI client ID (for example
 `https://example.org/id/lws-client`). Keycloak accepts URIs as client IDs. The issued token is an **RFC 9068 JWT** (`typ: at+jwt`, `ES256`) with `iss` this server,
-`sub` and `client_id` the credential's subject and client, `aud` the storage URI (only that), and a
-lifetime of `lws.oauth.access-token-lifetime-seconds` (default 300 s) that never outlives the
-credential. Only this storage is a valid `resource` (anything else is `invalid_target`). Errors
+`sub` and `client_id` the credential's subject and client, `aud` the realm — the storage URI, only
+that — and a lifetime of `lws.oauth.access-token-lifetime-seconds` (default 300 s) that never outlives
+the credential. The `resource` is the URL that answered `401` (RFC 8707), which the server maps to its
+realm: the storage URI itself or any URL inside the storage, compared in RFC 3986 normal form, is in
+it; anything else, or a URL with a fragment, is `invalid_target`. Errors
 follow RFC 6749 §5.2 (`error` / `error_description`, `Cache-Control: no-store`). A token request
 that carries a `DPoP` proof gets a DPoP-bound token (`cnf.jkt`, `token_type: DPoP`).
 
@@ -226,7 +232,7 @@ protects [WAC group resolution](authorization.md). See [Security](security.md).
 # an owner credential from DidKeyTool, exchanged for an access token, then used
 AT=$(curl -s http://localhost:8080/.lws/token \
        -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-       --data-urlencode resource=http://localhost:8080/ \
+       --data-urlencode resource=http://localhost:8080/private-resource \
        --data-urlencode subject_token="$CREDENTIAL" \
        -d subject_token_type=urn:ietf:params:oauth:token-type:jwt | jq -r .access_token)
 curl -H "Authorization: Bearer $AT" http://localhost:8080/private-resource

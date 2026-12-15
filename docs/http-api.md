@@ -115,16 +115,18 @@ profile.
 ## Errors
 
 Errors are returned as `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)).
-A `401` carries the LWS OAuth Profile's challenge — `WWW-Authenticate: Bearer resource_metadata="<the RFC 9728
-metadata URL of the URL requested>"` (and the same for `DPoP`, with its `algs`), then `as_uri` and
-`realm` for clients of the drafts before 19 October 2026 unless `lws.oauth.legacy-challenge=false` —
-and the `rel="https://www.w3.org/ns/lws#storage"` `Link`, so a client learns where to get an access
-token (the metadata's `authorization_servers`) and what to ask for (the storage) without a hardcoded URI:
+A `401` carries the LWS OAuth Profile's challenge — `WWW-Authenticate: Bearer realm="<the storage URI>",
+resource_metadata="<the RFC 9728 metadata URL of the URL requested>"` (and the same for `DPoP`, with its
+`algs`), then `as_uri` for clients of the drafts before 19 October 2026 unless
+`lws.oauth.legacy-challenge=false` — and the `rel="https://www.w3.org/ns/lws#storage"` `Link`, so a
+client learns where to get an access token (the metadata's `authorization_servers`), what to ask for
+(the URL it requested, as `resource`) and what the token's audience must include (the `realm`) without a
+hardcoded URI:
 
 ```http
 HTTP/1.1 401 Unauthorized
-WWW-Authenticate: Bearer resource_metadata="https://storage.example/.well-known/oauth-protected-resource/notes/", as_uri="https://storage.example", realm="https://storage.example/"
-WWW-Authenticate: DPoP resource_metadata="https://storage.example/.well-known/oauth-protected-resource/notes/", as_uri="https://storage.example", realm="https://storage.example/", algs="ES256 ES384 ES512 EdDSA RS256 RS384 RS512 PS256 PS384 PS512"
+WWW-Authenticate: Bearer realm="https://storage.example/", resource_metadata="https://storage.example/.well-known/oauth-protected-resource/notes/", as_uri="https://storage.example"
+WWW-Authenticate: DPoP realm="https://storage.example/", resource_metadata="https://storage.example/.well-known/oauth-protected-resource/notes/", as_uri="https://storage.example", algs="ES256 ES384 ES512 EdDSA RS256 RS384 RS512 PS256 PS384 PS512"
 Link: <https://storage.example/>; rel="https://www.w3.org/ns/lws#storage"
 ```
 

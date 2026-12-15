@@ -94,6 +94,7 @@ public final class LwsConfiguration {
     // Access Requests & Grants (lws10-access, and its ODRL Access Profile, lws10-odrl-profile; in
     // lws10-core until its Working Draft of 3 December 2026).
     private final boolean accessRequestsEnabled;
+    private final boolean accessAcceptEarlierProfile;
     private final String accessControllerInbox;
 
     // Storage quota: maximum total binary-content bytes (0 = unlimited).
@@ -248,6 +249,10 @@ public final class LwsConfiguration {
         String moves = p.getProperty("lws.move.applies-to");
         this.moveAppliesTo = parseMoveAppliesTo(moves == null ? MOVE_TYPES_DEFAULT : moves);
         this.accessRequestsEnabled = getBoolean(p, "lws.access-requests.enabled", true);
+        // The LWS ODRL Access Profile became a valid ODRL profile on 15 December 2026 (#324); the
+        // form its policies had before is still accepted from clients written against the earlier
+        // drafts unless this is off. Stored grants of that form are enforced either way.
+        this.accessAcceptEarlierProfile = getBoolean(p, "lws.access.accept-earlier-profile", true);
         this.accessControllerInbox = get(p, "lws.access-requests.controller-inbox", "");
         this.quotaMaxBytes = getLong(p, "lws.quota.max-bytes", 0, 0, Long.MAX_VALUE);
         // Bodies are buffered whole before the write is authorized, so this is the bound that keeps
@@ -1088,15 +1093,16 @@ public final class LwsConfiguration {
     }
 
     /**
-     * Whether a {@code 401} challenge also carries the {@code as_uri} and {@code realm} parameters
+     * Whether a {@code 401} challenge also carries the {@code as_uri} parameter
      * ({@code lws.oauth.legacy-challenge}, default {@code true}).
      *
-     * <p>The drafts of 5 October 2026 required both; those of 19 October 2026 replaced them with
-     * RFC 9728's {@code resource_metadata}, which every challenge carries regardless. lws10-core
-     * still allows "other headers and parameters", and a client written against the earlier drafts
-     * finds its authorization server by {@code as_uri}, so they are kept, after
-     * {@code resource_metadata}, until such clients are gone; {@code false} sends only what the
-     * current drafts define.
+     * <p>The drafts of 5 October 2026 required {@code as_uri} and {@code realm}; those of 19 October
+     * 2026 replaced them with RFC 9728's {@code resource_metadata}, which every challenge carries
+     * regardless, and the LWS OAuth Profile requires {@code realm} again since 15 December 2026
+     * (w3c/lws-protocol #325), so every challenge carries that too. The profile allows "other headers
+     * and parameters", and a client written against the earlier drafts finds its authorization server
+     * by {@code as_uri}, so it is kept, after {@code resource_metadata}, until such clients are gone;
+     * {@code false} sends only what the current drafts define.
      */
     public boolean oauthLegacyChallenge() {
         return oauthLegacyChallenge;
@@ -1133,6 +1139,18 @@ public final class LwsConfiguration {
     /** Whether the Access Request / Access Grant services are advertised and served. */
     public boolean accessRequestsEnabled() {
         return accessRequestsEnabled;
+    }
+
+    /**
+     * Whether access requests and grants may still be submitted with policies of the form the access
+     * profile had before 15 December 2026 — type {@code AccessPolicy}, action, assignee, target and
+     * constraints at the top level, a container target covering everything beneath it
+     * ({@code lws.access.accept-earlier-profile}, default {@code true}). Grants of that form already
+     * stored are enforced whatever this says: they were issued deliberately, and withdrawing them is
+     * a matter of deleting them.
+     */
+    public boolean accessAcceptEarlierProfile() {
+        return accessAcceptEarlierProfile;
     }
 
     /** The controller's inbox for new-access-request notifications, or {@code null} if not configured. */

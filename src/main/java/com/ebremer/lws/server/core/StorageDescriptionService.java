@@ -71,8 +71,11 @@ public final class StorageDescriptionService {
      * The specifications this server implements, advertised as type-only capabilities. Access
      * requests and grants are a specification of their own, {@code lws10-access}, since the core
      * Working Draft of 3 December 2026 (w3c/lws-protocol#310), which removed the core section this
-     * capability had named ({@code lws10-core/#access-requests-and-grants}). The ODRL Access Profile
-     * is advertised as its specification says, by {@code conformsTo} on the {@code AccessGrantService}.
+     * capability had named ({@code lws10-core/#access-requests-and-grants}). The access profiles are
+     * advertised as lws10-access says, by {@code conformsTo} on the two access services: the LWS ODRL
+     * Access Profile's URL first (since #324, 15 December 2026, "A server that supports this profile
+     * SHOULD include the same URI in the conformsTo property"), then the identifier of the earlier
+     * {@code AccessPolicy} form, which this server still accepts (divergence 17).
      */
     private static final String CORE = "https://w3c.github.io/lws-protocol/lws10-core/";
     private static final String ACCESS_REQUESTS = "https://w3c.github.io/lws-protocol/lws10-access/";
@@ -196,9 +199,9 @@ public final class StorageDescriptionService {
         }
         if (config.accessRequestsEnabled()) {
             services.add(jsonService("AccessRequestService", config.accessRequestsEndpointIri())
-                    .add("conformsTo", Json.createArrayBuilder().add(LWS.ACCESS_PROFILE)));
+                    .add("conformsTo", Json.createArrayBuilder().add(LWS.ODRL_PROFILE).add(LWS.ACCESS_PROFILE)));
             services.add(jsonService("AccessGrantService", config.accessGrantsEndpointIri())
-                    .add("conformsTo", Json.createArrayBuilder().add(LWS.ACCESS_PROFILE)));
+                    .add("conformsTo", Json.createArrayBuilder().add(LWS.ODRL_PROFILE).add(LWS.ACCESS_PROFILE)));
         }
         if (config.sparqlEndpointEnabled()) {
             services.add(jsonService(SPARQL_SERVICE, config.sparqlEndpointAdvertisedUrl()));

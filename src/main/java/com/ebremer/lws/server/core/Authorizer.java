@@ -57,4 +57,19 @@ public interface Authorizer {
      */
     default void prepare(LwsPrincipal principal, String targetIri, AclMode mode) {
     }
+
+    /**
+     * Whether {@link #allows} would say yes without the help of an access grant: what the storage's
+     * own authorization model — owner-based or Web Access Control — permits this principal.
+     *
+     * <p>Asked where a decision has consequences beyond the operation itself. Creating a resource
+     * makes its creator its owner, and in owner-based authorization an owner may read, replace,
+     * delete and control what it owns; a create that only a grant allowed must not hand the grantee
+     * that, or a grant to create directly within one container, or only JPEGs in a collection, would
+     * let the grantee create a container and then anything beneath it, or replace the JPEG with
+     * anything at all. The default is {@link #allows}, right for an authorizer that knows no grants.
+     */
+    default boolean allowsUnaided(LwsPrincipal principal, String targetIri, AclMode mode) {
+        return allows(principal, targetIri, mode);
+    }
 }

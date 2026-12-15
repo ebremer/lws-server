@@ -191,8 +191,9 @@ class LwsAuthorizationTest {
         HttpResponse<String> r = send("GET", baseUrl + DOC, null, null, null);
         assertEquals(401, r.statusCode());
         List<String> challenges = r.headers().allValues("WWW-Authenticate");
-        assertTrue(challenges.contains("Bearer resource_metadata=\"" + metadata + "\", as_uri=\"" + baseUrl
-                + "\", realm=\"" + baseUrl + "/\""), challenges.toString());
+        // realm first: the LWS OAuth Profile requires it of every conforming challenge since #325.
+        assertTrue(challenges.contains("Bearer realm=\"" + baseUrl + "/\", resource_metadata=\"" + metadata
+                + "\", as_uri=\"" + baseUrl + "\""), challenges.toString());
         assertTrue(r.headers().allValues("Link")
                 .contains("<" + baseUrl + "/>; rel=\"https://www.w3.org/ns/lws#storage\""));
 
@@ -200,20 +201,21 @@ class LwsAuthorizationTest {
         HttpResponse<String> bad = send("GET", baseUrl + DOC, "Bearer not.a.token", null, null);
         assertEquals(401, bad.statusCode());
         assertTrue(bad.headers().firstValue("WWW-Authenticate").orElse("")
-                .startsWith("Bearer resource_metadata=\"" + metadata + "\", as_uri=\"" + baseUrl + "\", realm=\""
-                        + baseUrl + "/\", error=\"invalid_token\""), bad.headers().toString());
+                .startsWith("Bearer realm=\"" + baseUrl + "/\", resource_metadata=\"" + metadata + "\", as_uri=\""
+                        + baseUrl + "\", error=\"invalid_token\""), bad.headers().toString());
         assertTrue(bad.headers().allValues("Link")
                 .contains("<" + baseUrl + "/>; rel=\"https://www.w3.org/ns/lws#storage\""));
     }
 
     /**
-     * The whole of discovery as a client following lws10-core, Discovery Validation by a Client,
-     * performs it, from nothing but a refusal: the {@code resource_metadata} URL is on the requested
-     * URI's origin; the metadata's {@code resource} is identical to the requested URI and its
-     * {@code authorization_servers} names this storage's own server first, then the trusted external
-     * one; the first one's RFC 8414 metadata is this server's; the linked storage's description has
-     * its storage root on the same origin; and the storage URI, sent as {@code resource}, yields a
-     * token for exactly that audience which then reads the resource.
+     * The whole of discovery as a client following the LWS OAuth Profile (Discovery Validation by a
+     * Client, as #325 of 15 December 2026 has it) performs it, from nothing but a refusal: the
+     * {@code resource_metadata} URL is on the requested URI's origin; the metadata's {@code resource}
+     * is identical to the requested URI and its {@code authorization_servers} names this storage's own
+     * server first, then the trusted external one; the first one's RFC 8414 metadata is this server's;
+     * the requested URI, sent as {@code resource}, yields a token whose {@code aud} includes the
+     * challenge's {@code realm} — the check a client MUST make before presenting it — and the token
+     * then reads the resource.
      */
     @Test
     void aClientFollowsTheChallengeToAToken() throws Exception {
@@ -247,27 +249,45 @@ class LwsAuthorizationTest {
         assertEquals(200, as.statusCode());
         assertEquals(issuer, parse(as.body()).getString("issuer"), "this server's authorization server metadata");
 
-        String storage = refused.headers().allValues("Link").stream()
-                .filter(l -> l.endsWith("rel=\"https://www.w3.org/ns/lws#storage\""))
-                .map(l -> l.substring(1, l.indexOf('>'))).findFirst().orElseThrow();
-        HttpResponse<String> description = http.send(HttpRequest.newBuilder(URI.create(storage))
-                .header("Accept", "application/lws+cid").GET().build(), HttpResponse.BodyHandlers.ofString());
-        assertEquals(200, description.statusCode());
-        String root = parse(description.body()).getJsonArray("service").stream()
-                .map(jakarta.json.JsonValue::asJsonObject)
-                .filter(s -> "StorageRoot".equals(s.getString("type", null)))
-                .map(s -> s.getString("serviceEndpoint")).findFirst().orElseThrow();
-        URI rootUri = URI.create(root);
-        assertEquals(requestedUri.getScheme() + "://" + requestedUri.getRawAuthority(),
-                rootUri.getScheme() + "://" + rootUri.getRawAuthority(), "the storage root is on the same origin");
+        java.util.regex.Matcher r = java.util.regex.Pattern.compile("realm=\"([^\"]+)\"").matcher(challenge);
+        assertTrue(r.find(), challenge);
+        String realm = r.group(1);
+        assertEquals(baseUrl + "/", realm, "the protection space is the storage");
 
         String credential = DidKeyTool.mint(java.util.Base64.getUrlDecoder().decode(ownerSeed), 3600, issuer).token();
-        HttpResponse<String> token = token(baseUrl, form("grant_type", TOKEN_EXCHANGE, "resource", storage,
+        HttpResponse<String> token = token(baseUrl, form("grant_type", TOKEN_EXCHANGE, "resource", requested,
                 "subject_token", credential, "subject_token_type", JWT_TYPE), null);
         assertEquals(200, token.statusCode(), token.body());
         String accessToken = parse(token.body()).getString("access_token");
-        assertEquals(List.of(storage), SignedJWT.parse(accessToken).getJWTClaimsSet().getAudience());
+        assertTrue(SignedJWT.parse(accessToken).getJWTClaimsSet().getAudience().contains(realm),
+                "a client MUST verify that aud includes the realm before presenting the token");
+        assertEquals(List.of(realm), SignedJWT.parse(accessToken).getJWTClaimsSet().getAudience());
         assertEquals(200, send("GET", requested, "Bearer " + accessToken, null, null).statusCode());
+    }
+
+    /**
+     * The LWS OAuth Profile since #325: the token request's {@code resource} is the URL that answered
+     * {@code 401}, which the authorization server maps to its realm for {@code aud}, refusing with
+     * {@code invalid_target} one outside every realm it issues tokens for. The storage URI itself is
+     * still a resource in the realm, as clients of the earlier drafts send it.
+     */
+    @Test
+    void theRequestedUrlIsMappedToItsRealm() throws Exception {
+        String credential = DidKeyTool.mint(java.util.Base64.getUrlDecoder().decode(ownerSeed), 3600, baseUrl).token();
+        for (String inside : List.of(baseUrl + DOC, baseUrl + DOC + "?view=full", baseUrl + "/", baseUrl,
+                baseUrl + "/no/such/thing", baseUrl.toUpperCase(java.util.Locale.ROOT).replace("HTTP://", "http://")
+                        .replaceFirst("LOCALHOST", "LocalHost") + DOC)) {
+            HttpResponse<String> r = token(baseUrl, form("grant_type", TOKEN_EXCHANGE, "resource", inside,
+                    "subject_token", credential, "subject_token_type", JWT_TYPE), null);
+            assertEquals(200, r.statusCode(), inside + " -> " + r.body());
+            assertEquals(List.of(baseUrl + "/"),
+                    SignedJWT.parse(parse(r.body()).getString("access_token")).getJWTClaimsSet().getAudience(), inside);
+        }
+        for (String outside : List.of("https://other.example/", baseUrl + DOC + "#frag", "/relative/doc",
+                baseUrl.replace("localhost", "127.0.0.1") + DOC)) {
+            assertError(token(baseUrl, form("grant_type", TOKEN_EXCHANGE, "resource", outside,
+                    "subject_token", credential, "subject_token_type", JWT_TYPE), null), 400, "invalid_target");
+        }
     }
 
     // ----- token exchange -----

@@ -14,12 +14,15 @@ An agent asks a storage for access with an **access request**; a storage control
 access away again on the next request. Both follow
 [LWS Access Requests and Grants](https://w3c.github.io/lws-protocol/lws10-access/) and its
 [ODRL Access Profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/), a section of lws10-core
-until 3 December 2026. The services are on by default (`lws.access-requests.enabled`).
+until 3 December 2026 and a valid ODRL profile since 15 December 2026 (w3c/lws-protocol #324). The
+services are on by default (`lws.access-requests.enabled`).
 
 ## Discovery and endpoints
 
 The [storage description](http-api.md) advertises an `AccessRequestService` and an
-`AccessGrantService`, each with a `serviceEndpoint` and `conformsTo` the LWS access profile. Both
+`AccessGrantService`, each with a `serviceEndpoint` and `conformsTo` the profile's URL,
+`https://www.w3.org/TR/lws10-odrl-profile/`, then `https://www.w3.org/ns/lws#AccessProfile` for the
+[earlier form](#the-earlier-form) still accepted. Both
 endpoints are **LWS containers** served as JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`; `application/lws+json` until the drafts of 23 November 2026):
 
 | Endpoint | `POST` (collection) | `GET` / `HEAD` | `DELETE` (entry) |
@@ -39,32 +42,54 @@ has no controller, so grants cannot be issued there at all.
 
 ## Issuing a grant
 
+Each item of `access` is an ODRL policy: an `Agreement` in a grant, a `Request` in a request, naming
+the profile, with one or more `permission`s.
+
 ```json
 POST /.lws/access-grants            Content-Type: application/ld+json;profile="https://www.w3.org/ns/lws/v1"   (storage controller)
 {
-  "@context": "https://www.w3.org/ns/lws/v1",
+  "@context": ["https://www.w3.org/ns/lws/v1", "https://www.w3.org/ns/lws/odrl/v1"],
   "type": ["AccessGrant"],
   "storage": "http://localhost:8080/",
-  "access": [
-    { "type": ["AccessPolicy"], "action": ["read"],
+  "access": [{
+    "type": ["Agreement"],
+    "profile": "https://www.w3.org/TR/lws10-odrl-profile/",
+    "permission": [{
+      "action": ["read"],
+      "assigner": "https://owner.example/me",
       "assignee": "https://bob.example/me",
-      "target": { "type": "StorageResource", "value": ["http://localhost:8080/doc"] } }
-  ]
+      "target": [
+        "http://localhost:8080/notes/note1",
+        { "type": "AssetCollection", "source": "http://localhost:8080/photos/",
+          "refinement": [{ "leftOperand": "format", "operator": "isAnyOf",
+                           "rightOperand": ["image/jpeg", "image/png"] }] }
+      ],
+      "constraint": [{ "leftOperand": "dateTime", "operator": "lteq",
+                       "rightOperand": { "@value": "2027-06-01T00:00:00Z", "type": "xsd:dateTime" } }]
+    }]
+  }]
 }
 ```
 
-The document is validated at creation:
+The document is validated at creation (`400` otherwise):
 
-- `storage` is required and must be this storage (a trailing `/` is supplied if missing);
-- `access` is a non-empty array of `AccessPolicy` entries, each with a non-empty `action` array
-  (`read`, `modify`, `create`, `delete`) and an `assignee` URI;
-- a `target` is **required** (the profile makes it optional, but a grant without one would authorize
-  nothing or everything), every `target.value` must be inside this storage, and an unknown matcher
-  `type` is refused;
+- `storage` is required and must be this storage (a trailing `/` is supplied if missing); `@context`
+  must include `https://www.w3.org/ns/lws/v1` and `https://www.w3.org/ns/lws/odrl/v1` (both are
+  supplied if it is missing; both are bundled, never fetched);
+- each policy's `type` includes `Agreement` (grant) or `Request` (request), and its `profile` is the
+  profile's URL and no other; its `uid` is minted by the server, `<id>#policy`;
+- each permission has a non-empty `action` (`read`, `modify`, `create`, `delete`), an `assignee`
+  URI, and in a grant an `assigner`, which must be the agent issuing it (in a request it is optional);
+- each permission has one or more `target`s: a URI inside this storage, naming **one** resource, or an
+  asset collection whose `source` is a container inside this storage; a `create` permission's single
+  target must be a container;
+- anything the profile does not define — an ODRL `prohibition`, `duty`, `conflict` or `inheritFrom`, an
+  `assignee` or `target` at the policy level, a `format` or `type` *constraint* (they are refinements)
+  — is refused rather than stored and silently not enforced;
 - an `inbox`, if given, must be an acceptable delivery target (the same policy as
   [webhooks](notifications.md)).
 
-An access request has the same shape with `type` `["AccessRequest"]`.
+An access request has the same shape with `type` `["AccessRequest"]` and `Request` policies.
 
 ## How grants are enforced
 
@@ -72,32 +97,57 @@ A grant-aware authorizer (`GrantAuthorizer`) is layered over the base model, [ow
 WAC](authorization.md): an operation is permitted if the base permits it *or* an active grant
 authorizes it.
 
-- **Actions** map to operations: `read` → GET/HEAD, `modify` → PUT/PATCH, `create` → POST,
-  `delete` → DELETE. Grants **never** confer `Control`.
+- **Actions** map to operations: `read` → GET/HEAD, `modify` → PUT/PATCH, `create` → POST (or a
+  `PUT` that creates), asked of the container the resource is created in; `delete` → DELETE. Grants
+  **never** confer `Control`.
 - **Assignee** is the principal's identifier, or `http://xmlns.com/foaf/0.1/Agent` for public
   access — the way to open one resource or subtree when `lws.public-read` is off.
-- **Target**: each `value` matches a resource exactly or, for a container, its whole subtree. The
-  matcher `type` narrows that: `StorageResource` (the default) matches any resource, `DataResource`
-  and `Container` only their own kind.
-- **Constraints** (`constraint`: an array of `{leftOperand, operator, rightOperand}`) must all hold,
-  and are evaluated **fail-closed** — an operand or operator the server does not understand makes
-  the policy authorize nothing:
+- **Targets**: a URI covers exactly that resource — a container's, its listing (filtered, as always,
+  to what the reader may read) and not what it contains. An **asset collection** covers its `source`
+  container and everything beneath it that satisfies all its `refinement`s, evaluated per member:
+
+  | Refinement `leftOperand` | Operators | Compared with |
+  |---|---|---|
+  | `format` | `eq`, `neq`, `isAnyOf`, `isNoneOf` | the member's media type |
+  | `type` | `eq`, `neq`, `isAnyOf`, `isAllOf`, `isNoneOf` | the types of its `Link: rel="type"` headers (structural, and those its metadata declares) — not `rdf:type`s in its content |
+
+  For `create` the member is the resource being created, described as the write will store it (its
+  resolved type, the media type it will be stored with, the types its request declares); a create
+  with no such description — a move into the collection — is not allowed by a refined collection. A
+  `modify` that replaces content must leave a member: its new media type and declared types must
+  satisfy the refinements too.
+- **Constraints** (`constraint`) must all hold:
 
   | `leftOperand` | Operators | Compared with |
   |---|---|---|
-  | `dateTime` | `gteq`, `lteq` | the current time |
-  | `client` | `eq`, `isAnyOf` | the credential's `client_id` |
-  | `format` | `eq`, `isAnyOf` | the target's media type (`mediaType`, the pre-August-2026 name, is still read) |
-  | `type` | `eq`, `isAnyOf` | the target's types, including those its `Link: rel="type"` headers declare |
-  | `purpose` | `eq`, `isAnyOf` | the purposes the client declares in an `LWS-Purpose` request header |
+  | `dateTime` | `eq`, `neq`, `lt`, `gt`, `lteq`, `gteq` | the current time; `rightOperand` an `xsd:dateTime` value object |
+  | `client` | `eq`, `neq`, `isAnyOf`, `isNoneOf` | the credential's `client_id`; `rightOperand` a string |
+  | `purpose` | `eq`, `isAnyOf`, `isAllOf`, `isNoneOf` | the purposes the client declares in an `LWS-Purpose` request header; `rightOperand` `{"id": …}` nodes |
+
+  Everything is evaluated **fail-closed**: an operand or operator the server does not evaluate, a
+  right operand of another shape, or a missing subject (no client, no declared purpose) makes the
+  permission authorize nothing.
+- **Ownership**: in owner mode a resource normally belongs to whoever creates it, which would give a
+  grantee read, write and control of everything it creates. A resource created through a grant alone
+  belongs to its container's owner instead, so the grantee can do with it only what its grants allow.
 
 A grant carries only the authority of the agent who issued it, and that authority is **re-checked on
 every evaluation**: remove the issuer from `lws.owners`, or revoke its `acl:Control` on the root, and
 every grant it made stops authorizing on the next request, with no restart and nothing to clean up.
 An owner rotation is therefore also a grant revocation — re-issue anything you meant to keep.
 
-As lws10-access's privacy considerations advise, a grant with a `client` constraint is not shown to its
-assignee through a different client.
+As the profile's privacy considerations advise, a grant is shown to its assignee only through a client
+that some permission naming that assignee allows: one with a `client` constraint is hidden from other
+clients.
+
+## The earlier form
+
+Until 15 December 2026 a policy was an `AccessPolicy` with `action`, `assignee`, `target` and
+`constraint` at its top level, the target `{"type": "StorageResource" | "DataResource" | "Container",
+"value": [...]}` covering each value exactly or, for a container, its whole subtree, and `format` and
+`type` constraints evaluated against the target (its content's `rdf:type`s included). Grants of that
+form already stored are enforced exactly as before, and new ones are still accepted from clients of the
+earlier drafts unless `lws.access.accept-earlier-profile=false`.
 
 > `acl:origin` and the grant `purpose` are **client-declared**, not cryptographically attested — as
 > is the nature of origin/purpose policy. Treat them as advisory scoping. See [Security](security.md).

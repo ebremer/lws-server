@@ -68,11 +68,13 @@ fine-grained access rules) decide who may do what.
 - **[Deployment & TLS](deployment.md)** — behind a reverse proxy (at the root or under a path), or with built-in Let's Encrypt.
 - **[Security](security.md)** — the consolidated security model and its limits.
 
-> **Specification baseline.** The server follows the LWS drafts of **14 December 2026**
-> (`w3c/lws-protocol` @ `dee55cc`, the core Working Draft published that day: resource metadata in a
-> section of its own, with read-only server links, links anchored anywhere, every linkset link a `Link`
-> header and a [description resource](metadata-linksets.md#the-description-resource) per resource);
-> before it, those of 3 December (access requests and grants in specifications of their own, and an ID
+> **Specification baseline.** The server follows the LWS drafts of **15 December 2026**
+> (`w3c/lws-protocol` @ `c7e94f0`, the core Working Draft published that day: the LWS OAuth Profile's
+> `realm` in every challenge and the requested URL as a token's `resource`, and the
+> [access profile](access-requests.md) as a valid ODRL profile); before it, those of 14 December (resource
+> metadata in a section of its own, with read-only server links, links anchored anywhere, every linkset
+> link a `Link` header and a [description resource](metadata-linksets.md#the-description-resource) per
+> resource), 3 December (access requests and grants in specifications of their own, and an ID
 > token's `aud` must include its client), 30 November (JSON-LD in the LWS profile, `application/cid`,
 > representations, the LWS OAuth Profile), 9 November (*Target Not Found*), 19 October (RFC 9728
 > discovery, the LWS profile, moving resources), 5 October and 21 September 2026. [COMPLIANCE.md](https://github.com/ebremer/lws-server/blob/master/COMPLIANCE.md)
