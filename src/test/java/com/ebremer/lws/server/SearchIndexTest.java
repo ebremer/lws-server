@@ -219,9 +219,11 @@ class SearchIndexTest {
     }
 
     /**
-     * A registered relation name matches the links a resource's metadata declares — the
-     * lws10-index example's {@code describedby} — and a relation nothing declares, or that this
-     * server does not index, yields no results rather than an error, indistinguishably.
+     * A registered relation name matches the links a resource's metadata declares, and a relation
+     * nothing declares, or that this server does not index, yields no results rather than an error,
+     * indistinguishably. The lws10-index example searches on {@code describedby}; since the core
+     * draft of 14 December 2026 that is a read-only server-managed link to the resource's own
+     * description, never indexed, so the example's shape is declared here with {@code profile}.
      */
     @Test
     @Order(40)
@@ -231,15 +233,17 @@ class SearchIndexTest {
         HttpResponse<String> patched = http.send(HttpRequest.newBuilder(URI.create(baseUrl + "/dave.meta"))
                 .header("Content-Type", "application/merge-patch+json").header("If-Match", etag)
                 .method("PATCH", HttpRequest.BodyPublishers.ofString(
-                        "{\"describedby\":[{\"href\":\"" + SHAPE + "\"}]}")).build(),
+                        "{\"profile\":[{\"href\":\"" + SHAPE + "\"}]}")).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(204, patched.statusCode(), patched.body());
         try {
-            JsonObject doc = query("{ \"type\": [ \"" + SCHEMA_PERSON + "\" ], \"describedby\": [ \"" + SHAPE + "\" ] }");
+            JsonObject doc = query("{ \"type\": [ \"" + SCHEMA_PERSON + "\" ], \"profile\": [ \"" + SHAPE + "\" ] }");
             assertEquals(Set.of(baseUrl + "/dave"), ids(doc));
             assertEquals(Set.of(baseUrl + "/dave"),
-                    ids(query("{ \"DescribedBy\": [ \"" + SHAPE + "\" ] }")), "registered names are case-insensitive");
-            assertEquals(0, query("{ \"describedby\": [ \"https://shapes.example/Other\" ] }").getInt("totalItems"));
+                    ids(query("{ \"Profile\": [ \"" + SHAPE + "\" ] }")), "registered names are case-insensitive");
+            assertEquals(0, query("{ \"profile\": [ \"https://shapes.example/Other\" ] }").getInt("totalItems"));
+            // describedby is server-managed now, and like every server-managed relation not indexed.
+            assertEquals(0, query("{ \"describedby\": [ \"" + baseUrl + "/dave.desc\" ] }").getInt("totalItems"));
             assertEquals(0, query("{ \"https://ex.org/not-indexed\": [ \"" + SHAPE + "\" ] }").getInt("totalItems"));
             // Server-managed relations are never indexed: `up` answers nothing, though every
             // resource has one.

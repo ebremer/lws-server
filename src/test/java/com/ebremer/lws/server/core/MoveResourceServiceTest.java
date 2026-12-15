@@ -223,7 +223,7 @@ class MoveResourceServiceTest {
         s.container("/a/c/d/");
         s.turtle("/a/c/d/doc.ttl", "<#it> <http://schema.org/name> \"deep\" .");
         s.text("/a/c/x.txt", "x");
-        s.patch("/a/c/d/doc.ttl", "[{\"op\":\"add\",\"path\":\"/linkset/0/describedby\","
+        s.patch("/a/c/d/doc.ttl", "[{\"op\":\"add\",\"path\":\"/linkset/0/profile\","
                 + "\"value\":[{\"href\":\"https://shapes.example/S\"}]}]");
         s.events.clear();
 

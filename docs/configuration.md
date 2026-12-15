@@ -123,6 +123,7 @@ The storage embeds an OAuth 2.0 authorization server, per the LWS core Authoriza
 | `lws.quota.max-bytes` | `0` | Max total binary-content bytes (`0` = unlimited); over-quota writes get `507`. |
 | `lws.max-request-bytes` | `67108864` | Max request-body size (`0` = unlimited); larger requests get `413`. |
 | `lws.linkset.max-bytes` | `1048576` | Max serialized size of one resource's user-managed linkset (`.meta`); a write whose result would exceed it gets `400`. |
+| `lws.linkset.max-link-header-bytes` | `2048` | Max size, in bytes of `Link` header lines, of the links one resource's linkset adds to its responses (declared types, user-defined links, links of other anchors) — since lws10-core of 14 December 2026 every link is a `Link` header of its resource. A linkset write that would exceed it is refused with `400`. Jetty's response header buffer is sized from it (at least 16 KiB); give a proxy in front room too ([Deployment](deployment.md)). |
 
 ## SSRF guards
 

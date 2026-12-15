@@ -369,39 +369,6 @@ public final class HttpSupport {
     }
 
     /**
-     * Parse all {@code Link} request headers into a relation &rarr; target-URIs map, preserving order.
-     * Used to apply {@code Prefer: set-linkset} (RFC 7240) metadata from a resource write.
-     *
-     * <p>{@code rel="type"} used to be dropped wholesale here, on the grounds that
-     * {@link #parseTypeHint} consumes it. It consumes the <em>interaction models</em> — is this a
-     * container, a data resource, opaque bytes — which is a different claim from "this document is
-     * about a {@code schema:Person}". Dropping both closed off the searchindex spec's preferred way
-     * of declaring a resource's type, and left a binary resource, which has no content graph to
-     * assert one in, with no way to carry a type at all. The interaction models are still excluded,
-     * and {@code LinksetService} bounds what remains.
-     */
-    public static Map<String, List<String>> parseLinks(HttpServletRequest request) {
-        Map<String, List<String>> links = new LinkedHashMap<>();
-        for (String header : headers(request, "Link")) {
-            Matcher m = LINK_PATTERN.matcher(header);
-            while (m.find()) {
-                String uri = m.group(1);
-                String rel = m.group(2).trim();
-                if (rel.equalsIgnoreCase("type") && INTERACTION_MODEL_LINKS.contains(uri)) {
-                    continue; // consumed by parseTypeHint as the interaction model
-                }
-                links.computeIfAbsent(rel, k -> new ArrayList<>()).add(uri);
-            }
-        }
-        return links;
-    }
-
-    /** Exactly the IRIs {@link #parseTypeHint} recognises, so the two cannot disagree about them. */
-    private static final Set<String> INTERACTION_MODEL_LINKS = Set.of(
-            LDP.CONTAINER, LDP.BASIC_CONTAINER, LWS.Container.getURI(),
-            LDP.NON_RDF_SOURCE, LDP.RDF_SOURCE);
-
-    /**
      * Media types a browser will execute in the origin that served them. Content stored by one
      * agent is read back by another, so serving these inline makes any writable storage a stored
      * cross-site-scripting vector against every other user of the same origin — including the
@@ -489,6 +456,10 @@ public final class HttpSupport {
         }
         response.addHeader("Link",
                 "<" + Iris.linkset(meta.iri()) + ">; rel=\"linkset\"; type=\"application/linkset+json\"");
+        // The auxiliary description resource, a read-only link of every linkset since the core draft
+        // of 14 December 2026 (w3c/lws-protocol#323): the RDF a client attaches to the resource.
+        response.addHeader("Link",
+                "<" + Iris.description(meta.iri()) + ">; rel=\"describedby\"; type=\"text/turtle\"");
         addTypeLinks(response, meta.type());
     }
 

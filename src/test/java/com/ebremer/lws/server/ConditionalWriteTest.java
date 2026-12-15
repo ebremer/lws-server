@@ -126,7 +126,7 @@ class ConditionalWriteTest {
         String etag = etagOf("/race-meta.meta");
 
         List<Integer> statuses = race("PATCH", "/race-meta.meta",
-                "{\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}",
+                "{\"profile\":[{\"href\":\"https://shapes.example/S\"}]}",
                 "Content-Type", "application/merge-patch+json", "If-Match", etag);
 
         assertExactlyOneWinner(statuses);

@@ -216,6 +216,18 @@
                 }
             }
         },
+        "ExposedMetadata": {
+            "@id": "https://www.w3.org/ns/lws#ExposedMetadata",
+            "@context": {
+                "@protected": true,
+                "id": "@id",
+                "type": "@type",
+                "properties": {
+                    "@id": "https://www.w3.org/ns/lws#properties",
+                    "@type": "http://www.w3.org/2001/XMLSchema#boolean"
+                }
+            }
+        },
         "Create": "https://www.w3.org/ns/activitystreams#Create",
         "Update": "https://www.w3.org/ns/activitystreams#Update",
         "Delete": "https://www.w3.org/ns/activitystreams#Delete",

@@ -49,6 +49,10 @@ server {
     proxy_set_header X-Forwarded-Proto $scheme;   # https
     proxy_set_header X-Forwarded-Host  $host;
     proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    # Room for the response headers: every link in a resource's linkset is also a Link header of
+    # the resource (lws10-core since 14 December 2026), up to lws.linkset.max-link-header-bytes
+    # (2 KiB) on top of the server's own. nginx's default is one memory page, often 4 KiB.
+    proxy_buffer_size 16k;
   }
 }
 ```
@@ -99,6 +103,7 @@ location /lws/ {
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_set_header X-Forwarded-Host  $host;
   proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+  proxy_buffer_size 16k;                          # Link headers: see above
 }
 location = /.well-known/lws-configuration/lws {
   proxy_pass http://127.0.0.1:8090/.well-known/lws-configuration;

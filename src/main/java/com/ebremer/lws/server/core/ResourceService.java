@@ -65,7 +65,18 @@ public final class ResourceService {
      * a container. The listing metadata a page needs comes from
      * {@link ResourceService#describe}, for that page's members only.
      */
-    public record ReadResult(LwsResource meta, Model rdf, List<ResourceRegistry.ChildRef> children) {
+    public record ReadResult(LwsResource meta, Model rdf, List<ResourceRegistry.ChildRef> children,
+            List<WebLink> links) {
+
+        public ReadResult(LwsResource meta, Model rdf, List<ResourceRegistry.ChildRef> children) {
+            this(meta, rdf, children, List.of());
+        }
+
+        /** The same result with the links its resource's metadata gives it (see {@link #setLinkReader}). */
+        ReadResult withLinks(List<WebLink> withLinks) {
+            return new ReadResult(meta, rdf, children, withLinks);
+        }
+
         /** True if an RDF model is available, i.e. this is an RDF data resource (never a container). */
         public boolean isRdf() {
             return rdf != null;
@@ -91,6 +102,8 @@ public final class ResourceService {
     private final List<ResourceCleanup> cleanups = new CopyOnWriteArrayList<>();
     private final List<ResourceRelocation> relocations = new CopyOnWriteArrayList<>();
     private volatile DeleteAudience deleteAudience;
+    private volatile java.util.function.BiFunction<RDFConnection, LwsResource, List<WebLink>> linkReader =
+            (conn, meta) -> List.of();
 
     public ResourceService(RdfStore rdf, BinaryStore blobs, ResourceRegistry registry,
             Authorizer authorizer, LwsConfiguration config, Clock clock) {
@@ -122,6 +135,18 @@ public final class ResourceService {
      */
     public void addRelocation(ResourceRelocation relocation) {
         relocations.add(relocation);
+    }
+
+    /**
+     * Supply the links a read of a resource sends as {@code Link} headers beyond the server-managed
+     * ones — its linkset's user-defined links and declared types ({@link LinksetService#headerLinks}).
+     * Consulted inside the read's own transaction, so the resource and its links are one state:
+     * lws10-core, Read Resource, "Servers MUST ensure atomicity between the resource state and its
+     * metadata during reads". The declared types used to be read in a transaction of their own after
+     * the resource's.
+     */
+    public void setLinkReader(java.util.function.BiFunction<RDFConnection, LwsResource, List<WebLink>> reader) {
+        this.linkReader = reader == null ? (conn, meta) -> List.of() : reader;
     }
 
     /**
@@ -204,18 +229,19 @@ public final class ResourceService {
             LwsResource meta = registry.find(conn, iri)
                     .orElseThrow(() -> absent(principal, iri, AclMode.READ));
             authorize(principal, iri, AclMode.READ);
+            List<WebLink> links = linkReader.apply(conn, meta);
             switch (meta.type()) {
                 case CONTAINER -> {
-                    return new ReadResult(meta, null, registry.children(conn, meta.iri()));
+                    return new ReadResult(meta, null, registry.children(conn, meta.iri()), links);
                 }
                 case RDF_SOURCE -> {
                     // Copy out of the transaction: conn.fetch() returns a store-backed model that
                     // is only valid while the transaction is open.
                     Model copy = ModelFactory.createDefaultModel().add(conn.fetch(iri));
-                    return new ReadResult(meta, copy, null);
+                    return new ReadResult(meta, copy, null, links);
                 }
                 default -> {
-                    return new ReadResult(meta, null, null);
+                    return new ReadResult(meta, null, null, links);
                 }
             }
         });
@@ -228,7 +254,8 @@ public final class ResourceService {
         if (!loaded.isContainer() || authorizer.allowsEverything(principal, AclMode.READ)) {
             return loaded;
         }
-        return new ReadResult(loaded.meta(), null, visibleChildren(principal, loaded.children()));
+        return new ReadResult(loaded.meta(), null, visibleChildren(principal, loaded.children()))
+                .withLinks(loaded.links());
     }
 
     /**

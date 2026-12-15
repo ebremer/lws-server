@@ -1,17 +1,21 @@
 # LWS Protocol Compliance: lws-server
 
-**Date:** 2026-09-22; **last re-reviewed 2026-12-07** against the specifications as they stood on
-**3 December 2026** (`w3c/lws-protocol` @ [`c301ba4`](https://github.com/w3c/lws-protocol/commit/c301ba4)):
-the core and OpenID Connect suite Working Drafts W3C published that day, the SAML and self-signed CID
-suites' Working Drafts of 16 November 2026, and the editor's drafts of the LWS OAuth Profile, the two
-access specifications new that day, the vocabulary, the index services and the webhook suite. One of the
-three changes since 30 November needed code: an OpenID ID token's `aud` MUST include its client identifier
-(#315), which the server now enforces. Access requests and grants left the core, word for word, for
-`lws10-access` and `lws10-odrl-profile` (#310), and the LWS OAuth Profile spells subject identifier types
-as scheme names and requires `"https"` (#312), which the server already did. See
-[Re-review of 3 December 2026](#re-review-of-3-december-2026).
-**Specification baseline:** the LWS drafts of **3 December 2026** — `w3c/lws-protocol` @
-[`c301ba4`](https://github.com/w3c/lws-protocol/commit/c301ba4). Before it, the drafts of 30 November 2026
+**Date:** 2026-09-22; **last re-reviewed 2026-12-15** against the specifications as they stood on
+**14 December 2026** (`w3c/lws-protocol` @ [`dee55cc`](https://github.com/w3c/lws-protocol/commit/dee55cc)):
+the core Working Draft W3C published that day (`WD-lws10-core-20261214`), the OpenID Connect suite's Working
+Draft of 3 December, the SAML and self-signed CID suites' of 16 November, and the editor's drafts of the LWS
+OAuth Profile, the two access specifications, the vocabulary, the index services and the webhook suite. The one
+normative change since 3 December, #323, reorganised the core's text on metadata into a section of its own
+and changed what it requires, which needed code: every container and data resource has an **auxiliary
+description resource** (RDF, `text/turtle`), named by a read-only `describedby` link; a linkset's
+`linkset`, `describedby` and storage links are read-only and a client's attempt to modify one MUST be
+rejected; user-defined links may be anchored anywhere; and a `GET` or `HEAD` MUST send **every** link of the
+resource's linkset as a `Link` header. See [Re-review of 14 December 2026](#re-review-of-14-december-2026).
+**Specification baseline:** the LWS drafts of **14 December 2026** — `w3c/lws-protocol` @
+[`dee55cc`](https://github.com/w3c/lws-protocol/commit/dee55cc). Before it, the drafts of 3 December 2026
+(`c301ba4`, #315, #312 and #310: the client in an ID token's `aud`, `https` subject identifiers, access
+requests and grants out of the core; see [Re-review of 3 December 2026](#re-review-of-3-december-2026)), of
+30 November 2026
 (`81768d3`, #307, #306, #277 and #299: JSON-LD in the LWS profile, `application/cid`, representations and
 the LWS OAuth Profile; see [Re-review of 30 November 2026](#re-review-of-30-november-2026)), of 9 November 2026
 (`db64f56`, #263: a create in a missing container is *Target Not Found*; see
@@ -28,10 +32,12 @@ history.
 
 ## Short answer
 
-`lws-server` implements the **LWS 1.0 drafts of 3 December 2026**: LWS Core and the LWS OAuth
+`lws-server` implements the **LWS 1.0 drafts of 14 December 2026**: LWS Core and the LWS OAuth
 Profile — including the OAuth 2.0 authorization baseline with RFC 9728 discovery, the controlled-identifier
 storage description (`application/cid`), JSON-LD in the LWS profile with each member's representations,
-moving resources between containers and the notification data model —, LWS Access Requests and Grants
+resource metadata as the core now organises it (linksets with read-only server links and links anchored
+anywhere, sent whole as `Link` headers, and an auxiliary description resource per resource), moving
+resources between containers and the notification data model —, LWS Access Requests and Grants
 with the LWS ODRL Access Profile, the vocabulary, the Type Index and QUERY-based Type
 Search services, the webhook notification suite, and the three current authentication suites. The
 discontinued self-signed `did:key` suite is still accepted, deprecated. Where the server departs from
@@ -44,19 +50,104 @@ URL, and the Core Editor's Draft still carries editorial scaffolding. Conformanc
 
 ## Specification status
 
-| Specification | Status at the baseline | Latest on w3.org/TR, 3 Dec 2026 | This server |
+| Specification | Status at the baseline | Latest on w3.org/TR, 14 Dec 2026 | This server |
 |---|---|---|---|
-| [lws10-core](https://w3c.github.io/lws-protocol/lws10-core/) | Editor's Draft, 3 Dec 2026 | Working Draft **3 Dec 2026** — the baseline text (#310: Access Requests and Grants leave the core) | Implemented; see below |
+| [lws10-core](https://w3c.github.io/lws-protocol/lws10-core/) | Editor's Draft, 14 Dec 2026 | Working Draft **14 Dec 2026** — the baseline text (#323: the Metadata section) | Implemented; see below; the optional `ExposedMetadata` feature is not |
 | [lws10-oauth](https://w3c.github.io/lws-protocol/lws10-oauth/) | Editor's draft (#299, 23 Nov 2026: core's Authentication and Authorization, moved with their numbering; #312, 3 Dec 2026: subject identifier types are scheme names, `https` required) | not published (editor's draft only) | Implemented; see [Authentication](#authentication) and [Authorization](#authorization) |
 | [lws10-access](https://w3c.github.io/lws-protocol/lws10-access/) | **New** editor's draft (#310, 3 Dec 2026): core's Access Requests and Grants, word for word | not published (editor's draft only) | Implemented; see [Access requests and grants](#access-requests-and-grants) |
 | [lws10-odrl-profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/) | **New** editor's draft (#310, 3 Dec 2026): the access profile, from the same core section | not published (editor's draft only) | Implemented, a grant's `target` required (divergence 8) |
-| [lws10-vocab](https://w3c.github.io/lws-protocol/lws10-vocab/) | Draft (unchanged since 30 Nov 2026: `Representation` and `representations`, #277) | Group Note Draft 14 Jul 2026 (predates `StorageResource` and the move terms) | Terms used as defined; the context the Working Group builds from it is bundled (divergence 9) |
+| [lws10-vocab](https://w3c.github.io/lws-protocol/lws10-vocab/) | Draft (14 Dec 2026, #323: `ExposedMetadata` and its `properties`) | Group Note Draft 14 Jul 2026 (predates `StorageResource` and the move terms) | Terms used as defined; the context the Working Group builds from it is bundled (divergence 9) |
 | [lws10-index](https://w3c.github.io/lws-protocol/lws10-index/) (was `lws10-searchindex`) | Draft, renamed 21 Sep 2026 | not published (editor's draft only) | Implemented, `QUERY` search |
 | [lws10-notifications-webhook](https://w3c.github.io/lws-protocol/lws10-notifications-webhook/) | Draft (split from `lws10-notifications`, 24 Jul 2026) | not published (editor's draft only) | Implemented |
 | [lws10-authn-openid](https://w3c.github.io/lws-protocol/lws10-authn-openid/) | Draft | Working Draft **3 Dec 2026** (#315: the ID token's `aud` MUST include the client identifier) | Implemented, at the token endpoint and directly |
 | [lws10-authn-saml](https://w3c.github.io/lws-protocol/lws10-authn-saml/) | Draft | Working Draft **16 Nov 2026** (wording and the example's XML only since 3 Aug) | Implemented when an IdP certificate is configured |
 | [lws10-authn-ssi-cid](https://w3c.github.io/lws-protocol/lws10-authn-ssi-cid/) | Draft; DID subjects since 21 Sep 2026 | Working Draft **16 Nov 2026** (wording only since 21 Sep) | Implemented, with `did:key` and `did:web` subjects |
 | [lws10-authn-ssi-did-key](https://w3c.github.io/lws-protocol/lws10-authn-ssi-did-key/) | **Discontinued** 18 Sep 2026 | Working Draft 3 Aug 2026; published as a **Discontinued Draft on 29 Sep 2026** | Credentials without a `kid` still accepted, deprecated; not advertised |
+
+## Re-review of 14 December 2026
+
+Re-checked on 2026-12-15 against `w3c/lws-protocol` `main` at `dee55cc`, as it stood on 14 December 2026:
+the text of the core Working Draft W3C published that day (`WD-lws10-core-20261214`, the editor's draft at
+that commit), and the editor's drafts. Two commits since `c301ba4`: #327 adds an implementation report and
+no normative text; #323 is below. The OpenID Connect, SAML and self-signed CID suites' Working Drafts are
+those of 3 December, 16 November and 16 November. Protected resource metadata is still at risk, so
+`as_uri`/`realm` stay in the challenge (`lws.oauth.legacy-challenge`).
+
+#323 moved the core's "Resource metadata" text out of Operations into a new **Metadata** section and
+changed what it requires:
+
+| Requirement (lws10-core: Metadata, Read Resource, Create Resource, Discovery) | Before | Now |
+|---|---|---|
+| Every container and data resource has an **auxiliary description resource**, "created at the same time as the primary resource itself, and ... only deleted when the primary resource is deleted", available as `text/turtle` (MAY by negotiation); it MAY be conflated with an RDF data resource | None | **Code.** `<resource>.desc` (`DescriptionService`): RDF in a server-owned graph per resource; Turtle by default and the other RDF serializations by negotiation, each with its own `ETag` from a tag stored per version; replaced by `PUT` of any RDF media type and patched with SPARQL Update, conditionally (divergences 2 and 3); `DELETE` and `POST` `405`; read and written by whoever may read and write the resource, masked the same way; erased with the resource, carried unchanged by a move ("unaffected by the move"), `301` from its previous address. Never conflated with the resource. `.desc` is reserved |
+| Read-only server-managed links: exactly one `linkset`, `describedby` (the description resource) and `https://www.w3.org/ns/lws#storage` (the storage description) in every linkset, anchored at the resource; "Any attempt by a client to modify them is an error and MUST be rejected as such by the server" | `linkset` and the storage link rendered, `describedby` an ordinary user link; server-managed links in a write silently dropped | **Code.** All three rendered; a write that states one otherwise than it is, or removes one (a merge patch `null`, a JSON Patch `remove`, a document left without it), is `409`. A `PUT` that leaves them out keeps them, and a document stated as it was read is accepted back |
+| "Server implementations MAY consider as server-managed more relation types" | — | `acl`, a container's `first`/`prev`/`next`/`last`, `pim:storage` and `solid:storageDescription`, which a client's links would contradict once they are sent as headers beside the server's: `409` in any context object, ignored in a write's `Link` headers (where they are the server's own, echoed back) |
+| `type`: the structural target, plus client-managed ones the server MAY restrict; `up`: exactly one (none for the root), changed only as Moving Resources says | As now | Unchanged: declared types after the structural one, nothing LWS or LDP declarable; changing `up` moves the resource |
+| User-defined links "MAY be freely added or removed by clients ..., including links with anchors different from the primary resource"; every link context object has an explicit `anchor` | One context object: another anchor was `422` (merge and JSON Patch) or ignored (`PUT`, which took the first object whatever its anchor) | **Code.** Links of other anchors are stored, rendered after the resource's own context object, and written by every form (`PUT`, merge patch in document form, JSON Patch on `/linkset/n`, `set-linkset` headers). Anchors are compared in RFC 3986 normal form, so another spelling of the resource's IRI is the resource. Another anchor cannot be given `up` or a read-only link (`409`) |
+| "The content of the linkset resource is a set of web links [RFC8288], with a relation type, a target, a context (or anchor), and optional target attributes" | Literal values (`"title": "x"`) accepted, an extension for the old "core metadata" (`title`, `creator`) the section no longer has | **Code.** A relation's value must be an RFC 9264 array of link targets, its type a registered name or an absolute URI, each target attribute a string or an array of strings and `{value, language}` objects (`422` otherwise). Targets are stored resolved, so a move cannot re-target a relative one. A literal stored before is kept, shown and accepted back unchanged, never sent as a header (divergence 15) |
+| Read: "All responses MUST include all the links described in the associated linkset resource, as HTTP `Link` headers", the `anchor` MAY be left out for the resource itself; Prefer `PreferLinkRelations` MAY include or omit relations; atomic with the resource's state | Server-managed links and declared types, the types read in a transaction of their own | **Code.** Every link: declared types, user-defined links with their attributes (RFC 8288, RFC 8187 for non-ASCII), links of other anchors with `anchor=`, all read in the resource's own read transaction; `describedby` on every response that carries `linkset`. `Prefer` now filters a resource read's headers too, never `linkset`, `up`, `type` or the storage link, which the draft requires "In all cases" (divergence 7). A linkset whose links would not fit in a response is refused when it is written (divergence 16) |
+| Create: "the server initializes system metadata for the new resource, including its linkset resource, description resource, and potentially additional auxiliary resources" | Linkset only | Both from creation (a description never written is the empty graph). A `POST`'s `Link` headers become initial metadata with their anchors and attributes; server-managed relations are ignored ("MUST NOT be overridden by client-provided links"); the rest are checked before the resource is created |
+| Containment: containers contain containers and data resources; "No orphans" applies to those; auxiliary resources' lifetime is bound to another | As now | `.meta`, `.desc` and `.acl` are never members of a container |
+| Capability `ExposedMetadata` (`properties`, a set of IRIs) MUST be described by a storage that exposes description properties in container representations, which then MAY carry them | — | **Not implemented** (optional): no capability, and listings carry no description properties |
+| The vocabulary's `lws:ExposedMetadata` and `lws:properties` | — | The bundled context is now the Working Group's build of 14 December (sha256 `440c26e5…`, divergence 9), which scopes `properties` inside `ExposedMetadata` as `xsd:boolean` — the vocabulary's range, though the core makes the value a set of IRIs (unused here) |
+| Dropped with the old section: linksets MUST advertise `GET`/`PATCH` in `Allow` and JSON Patch in `Accept-Patch`, carry an `ETag`, answer an unsupported `PUT` `405`, and preserve links a client may not modify | Satisfied | Still so; nothing relied on their being required |
+
+**Also changed while doing this.** `Prefer: set-linkset` and a `POST`'s `Link` headers are parsed as RFC 8288
+(several relation types, anchors, target attributes, RFC 8187 values) instead of by a regular expression that
+kept only `<target>; rel=`, and are checked before the content is written, so a request whose linkset write
+would be refused no longer leaves its content written alone. Both launchers size Jetty's response header
+buffer from the new bound (at least 16 KiB); docs/deployment.md gives nginx `proxy_buffer_size 16k`. At
+startup the server names resources still called `*.desc` (each keeps its address and shadows a description
+until deleted) and counts linksets holding `describedby` or `acl` links clients set before they became the
+server's (hidden now, dropped at the next write).
+
+**A design review came first.** The design went to an adversarial reviewer before the linkset code was
+written, as this project does: twelve findings, one fatal — header injection through stored attribute names
+and values, now closed by an emitter that writes only token names, quoted and escaped values and ASCII URIs,
+on every read, so stored data cannot inject either. REVIEW.md's "Design review of #323 (2026-12-15)" lists
+them and what was done with each.
+
+**Upstream inconsistencies** in the draft of 14 December, none of which changes what the server does:
+- Update Resource's example still `PUT`s a linkset whose `describedby` names a schema; that link is read-only
+  now and names the description, so the example's request is refused here (`409`).
+- lws10-index's example searches on `describedby`; that relation is server-managed now, and the server never
+  indexes those, so the search finds nothing (which the example allows: "not an error").
+- The vocabulary's range for `lws:properties` is `xsd:boolean`; the core says a set of IRIs.
+- The list of read-only links spells the relation `decribedBy`; RFC 8288's registered `describedby` is meant.
+
+729 unit and integration tests, 0 failures, 1 skipped (`mvn -B test`; 701 on 3 December). Each new or
+changed assertion fails against the code of 3 December (`6a3b2fe`, run with the new tests):
+`theLinksetHasItsReadOnlyLinksAndRefusesEveryChangeToThem`, `everyLinkOfTheLinksetIsALinkHeaderOfItsResource`,
+`everyResourceHasADescriptionResource`, `aLinksetHoldsLinksNotLiterals`,
+`aLinksetIsBoundedByWhatItsResourcesHeadersCanCarry`, `linkHeadersOnPostBecomeInitialMetadata`,
+`preferSetLinksetCombinedWrite` and `linksetMergePatchInTheDocumentFormItWasReadIn` in the operations
+conformance tests (open, owner and unmasked-owner postures); the description's move in `MoveResourceTest`;
+and two of `StoredLinksetDepthTest`'s three, rewritten because a linkset no longer holds the nested values
+they grew it with (the third, a round trip, is a guard). `WebLinksTest` is new.
+
+**Touchstone** was not run for this re-review. Its master (D-0129, 7 December) predates the drafts of
+14 December, so it tests none of the new rules, and its `describedby` type-search tests
+(`type-search-relation-*`), which give a resource a client-chosen `describedby`, cannot pass against a server
+that, as the core now requires, refuses one.
+
+**Merged after the baseline.** #325 (15 December, the LWS OAuth Profile only): a challenge MUST carry
+`realm`, the URI of the protection space and the access token's audience; the token request's `resource` is
+the URL requested, which the authorization server maps to its realm (`invalid_target` if it issues no tokens
+for it); a client checks that `aud` includes the realm. This server sends `realm` (the storage URI) only while
+`lws.oauth.legacy-challenge` is on, as it is by default, and its token endpoint accepts only the storage URI
+as `resource`. Both need code (TODO D-21).
+
+**Open upstream pull requests** that would change what a storage server does (listed on 15 December):
+
+| PR | Proposes | This server today |
+|---|---|---|
+| #338 | Terminology for Storage Resources and related concepts | Not reviewed |
+| #324 | The access profile as a valid ODRL profile (entry types, the profile IRI, container targets, a context of its own) | Would need code, as recorded on 7 December |
+| #317 | Advertise the specification versions a server supports with `conformsTo` | Only `AccessGrantService` names a profile in `conformsTo` |
+| #305 | Access tokens for storage services on the same origin | Tokens are for this storage only (divergence 10) |
+| #260 | The index services' types in the LWS JSON-LD context | Would take a new copy of the context |
+| #284 | An HTTP Streaming notification suite | Not implemented |
+| #113 | Auxiliary resources and a manifest | Not implemented; #323 defines the description resource instead |
+| #96 | A Web-based controlled identifier profile for identifying agents | Not reviewed |
 
 ## Re-review of 3 December 2026
 
@@ -121,7 +212,7 @@ specifications as of 3 December; listed on 7 December):
 |---|---|---|
 | #325 | The LWS OAuth Profile without its dependency on core: the `WWW-Authenticate` `realm` parameter, not the `rel="…lws#storage"` link, identifies the access token's audience; a client asks with `resource={requested URL}`, which the authorization server maps to a realm, and checks that `aud` includes it | The challenge carries `realm`, the storage URI, after `resource_metadata` while `lws.oauth.legacy-challenge` is on, and tokens are for the storage URI (divergence 10); the storage link would no longer be what a client asks for |
 | #324 | The access profile as a valid ODRL profile: each entry an ODRL `Request` or `Agreement`; the profile identified by `https://www.w3.org/TR/lws10-odrl-profile/`; `assigner` on every permission of an Agreement; a container `target` covering only the container unless it is an `AssetCollection`; a JSON-LD context of its own, `https://www.w3.org/ns/lws/odrl/v1` | Would need code: the profile IRI in `conformsTo`, the entry types, container targets (a container `value` covers everything beneath it today), and a new bundled context |
-| #323 | A "Metadata" section that reorganises the core's text on resource metadata | Not reviewed |
+| #323 | A "Metadata" section that reorganises the core's text on resource metadata | Merged 14 December; see [Re-review of 14 December 2026](#re-review-of-14-december-2026) |
 | #317 (draft) | Advertise the specification versions a server supports with `conformsTo` | Only `AccessGrantService` names a profile in `conformsTo` |
 | #305 | Access tokens for storage services on the same origin | Tokens are for this storage only (divergence 10) |
 | #260 | The index services' types in the LWS JSON-LD context | Would take a new copy of the context |
@@ -333,6 +424,7 @@ what the server does about it now.
 | #310 (3 Dec) — access requests and grants leave the core | Core's Access Requests and Grants become `lws10-access` and `lws10-odrl-profile`, word for word | **Implemented** as before; the storage description's capability for the access services names `lws10-access` instead of the removed core anchor |
 | #315 (3 Dec) — the client in an ID token's `aud` | The OpenID suite: `aud` MUST include the client identifier (`azp`), where it SHOULD | **Implemented**: an ID token without `azp`, or whose `aud` leaves it out, is refused, at the token endpoint and directly |
 | #312 (3 Dec) — `https` subject identifiers | An authorization server MUST support the `https` subject identifier type; `subject_identifier_types_supported` lists scheme names and, when present, MUST include `"https"` | **Implemented** already: `["https", "did:key", "did:web"]`; divergence 11 retired |
+| #323 (14 Dec) — Metadata | An auxiliary description resource per resource (`text/turtle`); read-only `linkset`, `describedby` and storage links whose modification MUST be refused; user-defined links with any anchor; every linkset link a `Link` header of its resource; optional `ExposedMetadata` | **Implemented**, but for the optional `ExposedMetadata`; see [Re-review of 14 December 2026](#re-review-of-14-december-2026) |
 
 ## LWS Core
 
@@ -371,6 +463,7 @@ additional authorization mechanisms (divergence 4 is one).
 | Every `GET`/`HEAD` of a Storage Resource links `rel="…lws#storage"` to the storage | Resources, linksets, ACLs, the subscription and access containers |
 | Requests for the storage URI return the description | Yes — `/`, unless a container representation is asked for (divergence 1) |
 | A storage that lets clients change the `up` link describes a `MoveResource` capability (`appliesTo`, `preservesIdentifier`) | `{"type": "MoveResource", "appliesTo": [<lws.move.applies-to>], "preservesIdentifier": false}`, in every rendering; none when moving is off |
+| A storage that exposes description properties in container representations describes an `ExposedMetadata` capability with its `properties` (#323) | Not applicable: none are exposed, and none is described |
 
 ### Containers, operations and metadata
 
@@ -387,10 +480,15 @@ additional authorization mechanisms (divergence 4 is one).
 | Update: `PUT`/`PATCH`; JSON Patch MUST be supported (#255; JSON Merge Patch before it) | JSON resources and linksets: yes, and merge patch as well. RDF resources: refused (divergence 2) |
 | `Prefer: set-linkset` | Yes |
 | Delete: `204`; non-empty container `409` unless `Depth: infinity` | Yes, atomically with its linkset and ACL |
-| Linkset: `application/linkset+json`, `Allow` includes `GET`, `PATCH`; `Accept-Patch: application/json-patch+json`; `412` on a failed precondition | Yes; a JSON Patch addresses the document a `GET` returns (`PUT` and merge patch as well) |
-| Types in `Link` headers, including user-defined ones | Yes — the types a client declares with `Link: rel="type"` are advertised on `GET`/`HEAD` |
-| `PreferLinkRelations` | `Prefer: include="…"`/`omit="…"` on a linkset read (divergence 7) |
-| Links a client may not modify are preserved by a patch; an `up` change without `MoveResource` is refused (4xx) | Yes: `409` when moving is off, or for a type `lws.move.applies-to` leaves out |
+| Linkset per container and data resource, created and deleted with it, `application/linkset+json`, every link context object with an explicit `anchor` (#323) | Yes; also advertises `GET`/`PATCH`/`PUT`, JSON Patch first, and `412`s a failed precondition; a JSON Patch addresses the document a `GET` returns (`PUT` and merge patch as well) |
+| Read-only `linkset`, `describedby`, storage links: exactly one each, anchored at the resource; an attempt to modify one MUST be rejected (#323) | Yes: `409` for a change or a removal in any write form; stating them as they are, or leaving them out of a `PUT`, is accepted. `acl`, a container's pagination links and the Solid storage relations are server-managed too |
+| `type`: structural target plus client-managed ones; `up`: exactly one, none for the root | Yes; declared types are restricted to IRIs outside the LWS namespace and the LDP interaction models |
+| User-defined links, "including links with anchors different from the primary resource" (#323) | Yes, in every write form; RFC 9264 target arrays only (`422` otherwise; legacy literals kept, divergence 15) |
+| All the linkset's links as `Link` headers on `GET`/`HEAD`, `anchor` omissible for the resource itself, atomic with the resource (#323) | Yes, read in the resource's own transaction; bounded at write time (divergence 16) |
+| `PreferLinkRelations` to include or omit relations (now in Read Resource) | `Prefer: include="…"`/`omit="…"` on a linkset read and on a resource read, never dropping `linkset`, `up`, `type` or the storage link (divergence 7) |
+| Auxiliary description resource per container and data resource, created and deleted with it, `text/turtle` (#323) | Yes: `<resource>.desc`, any RDF serialization by negotiation, `PUT`/SPARQL Update `PATCH` (conditional), no `DELETE`; see [Re-review of 14 December 2026](#re-review-of-14-december-2026) |
+| Exposed description properties in container representations, with an `ExposedMetadata` capability (#323, optional) | Not implemented |
+| An `up` change without `MoveResource` is refused (4xx) | Yes: `409` when moving is off, or for a type `lws.move.applies-to` leaves out |
 
 ### Moving resources
 
@@ -399,7 +497,7 @@ additional authorization mechanisms (divergence 4 is one).
 | A move is a partial update of the linkset replacing the `up` target; JSON Patch MUST be supported; conditional SHOULD (`428` MAY) | JSON Patch on the document (`/linkset/0/up/0/href`), merge patch and `PUT` of the linkset too; `If-Match` required (divergence 3). The requested `up` is read from what the write leaves, hrefs resolved against the linkset URL; the same container is no move (`204`) |
 | Destination an existing container; no `up` left refused; another storage MAY be refused | `409` for no `up`, two `up` targets, the root, a data resource, another storage; an absent destination is refused as a create there would be (`404`, or `401`/`403` per authorization) |
 | Atomic: removed from the old container's `items`, added to the new one's; both ETags change | One transaction with the `If-Match` compare and the rest of the write; both containers touched |
-| Content, user metadata and non-modifiable links preserved; auxiliary resources stay bound | The registry entry, an RDF source's content graph, the linkset metadata and the ACL of the resource and every descendant move with it; ACL IRIs naming a moved resource or its ACL are rewritten to follow it. RDF content is not rebased: its triples keep their IRIs |
+| Content, user metadata and non-modifiable links preserved; auxiliary resources stay bound | The registry entry, an RDF source's content graph, the linkset metadata, the description and the ACL of the resource and every descendant move with it; ACL IRIs naming a moved resource or its ACL are rewritten to follow it. Content, links and descriptions are "unaffected by the move": their triples and targets keep their IRIs |
 | No cycles: a container cannot move into itself or a descendant | `409`, with the draft's problem title |
 | Authorization: delete on the resource (recursive for a container, the whole subtree, never partially) and create in the destination | Yes, plus the write permission every linkset write needs; warmed before the transaction, decided inside it |
 | Identifier: SHOULD be preserved; if not, `200` with the updated linkset (`anchor` the new identifier) and `Content-Location` of the new linkset; previous identifiers SHOULD answer `301` with the same access control | Not preserved (divergence 13): `<destination><name>`, another name if that one is taken. `200`, `application/linkset+json`, `Content-Location`, `ETag`. `GET`/`HEAD` of a previous identifier, or of its `.meta` or `.acl`, answers `301` to the new one for a caller who may read it, and what it answered before to anyone else |
@@ -443,7 +541,9 @@ The server writes the terms the vocabulary defines, as it defines them: `represe
 `serviceEndpoint`, `verificationMethod`, `authentication` and `controller` in the CID context's
 namespaces in its RDF rendering. The move terms of 19 October are used as defined: a `MoveResource`
 capability with `appliesTo` (strings) and `preservesIdentifier` (`xsd:boolean` in RDF), and the
-Activity Streams `Move` activity.
+Activity Streams `Move` activity. `ExposedMetadata` and `properties` (14 December) are not used: no
+description properties are exposed. The vocabulary types `properties` as `xsd:boolean`, which the core's
+"a set of IRIs" contradicts; the bundled context follows the vocabulary.
 
 ## Type Index and Type Search (lws10-index)
 
@@ -484,22 +584,32 @@ Activity Streams `Move` activity.
 
 | # | Divergence | Why |
 |---|---|---|
-| 1 | **The storage URI is the root container's URI** | lws10-core allows it ("Storage MAY function as a root container"), and the alternatives are worse: the storage URI is the audience of every access token and the target of every storage link, a URI no resource starts with would sit outside the hierarchy it names, and moving the root would move every resource. `/` therefore answers with the description unless a container representation is requested. A generic `Accept: application/json` gets the listing, since the core makes `json` a container type; a webhook receiver should ask for `application/cid` |
-| 2 | **JSON Patch and merge patch are refused on RDF resources (`415`)** | lws10-core: a server "MUST minimally support JSON Patch" (JSON Merge Patch before #255). Applying either through the JSON-LD form of a graph is unsound: merge patch destroyed multi-subject graphs (finding H21), and the JSON-LD shape is no stable pointer target. SPARQL Update is the RDF patch format. Both JSON formats work on JSON resources and linksets |
-| 3 | **Replacing or patching requires `If-Match` (`428` otherwise)** — resources and linksets | Stricter than the SHOULD; it is what makes lost updates impossible rather than unlikely |
+| 1 | **The storage URI is the root container's URI** | lws10-core allows it ("Storage MAY function as a root container"), and the alternatives are worse: the storage URI is the audience of every access token and the target of every storage link, a URI no resource starts with would sit outside the hierarchy it names, and moving the root would move every resource. `/` therefore answers with the description unless a container representation is requested. A generic `Accept: application/json` gets the listing, since the core makes `json` a container type; a webhook receiver should ask for `application/cid`. The storage description, served unauthenticated, carries only the storage link, not the root container's linkset links: those are sent with the root's listing, to whoever may read it |
+| 2 | **JSON Patch and merge patch are refused on RDF resources (`415`)**, description resources included | lws10-core: a server "MUST minimally support JSON Patch" (JSON Merge Patch before #255). Applying either through the JSON-LD form of a graph is unsound: merge patch destroyed multi-subject graphs (finding H21), and the JSON-LD shape is no stable pointer target. SPARQL Update is the RDF patch format. Both JSON formats work on JSON resources and linksets |
+| 3 | **Replacing or patching requires `If-Match` (`428` otherwise)** — resources, linksets and descriptions | Stricter than the SHOULD; it is what makes lost updates impossible rather than unlikely |
 | 4 | **Authentication credentials are accepted directly by default** | An additional mechanism lws10-core permits, and how every existing client of this server authenticates. `lws.oauth.accept-authentication-credentials=false` turns it off |
 | 5 | **kid-less did:key credentials are accepted** | The discontinued suite's credentials; the SSI-CID suite requires a `kid`. Deprecated, not advertised |
 | 6 | **`JsonWebKey2020` and `Ed25519VerificationKey2020` read as `JsonWebKey` and `Multikey`** | Same key material in the same members, and common in existing DID documents |
-| 7 | **`PreferLinkRelations` wire syntax** | The core names the preference but not its syntax; `Prefer: include="…"` / `omit="…"` is this server's |
+| 7 | **`PreferLinkRelations` wire syntax** | The core names the preference but not its syntax; `Prefer: include="…"` / `omit="…"` is this server's, on linkset reads and (since #323 moved the sentence into Read Resource) on resource reads, where it never drops `linkset`, `up`, `type` or the storage link |
 | 8 | **An access-grant `target` is required** | The profile makes it OPTIONAL; a grant without one would authorize nothing or everything, so it is refused |
-| 9 | **The LWS JSON-LD context is bundled, never fetched** | `https://www.w3.org/ns/lws/v1` still answers `404` (its digest is a TODO in the core). The server carries the context the Working Group's CI builds from `lws10-vocab/vocabulary.yml` (`contexts/lws-v1.jsonld`, the build published at `w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld` on 30 November 2026, after `81768d3`, unmodified, sha256 `e9cbd524…`; it scopes `format` and `size` inside `representations`), the copy Touchstone reads the JSON-LD with; container RDF in the LWS profile is derived through it. The storage description's RDF rendering is still this server's own mapping. The CID v1 context is bundled too |
+| 9 | **The LWS JSON-LD context is bundled, never fetched** | `https://www.w3.org/ns/lws/v1` still answers `404` (its digest is a TODO in the core). The server carries the context the Working Group's CI builds from `lws10-vocab/vocabulary.yml` (`contexts/lws-v1.jsonld`, the build published at `w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld` on 14 December 2026, after `dee55cc`, unmodified, sha256 `440c26e5…`; it scopes `format` and `size` inside `representations`, and `properties` inside `ExposedMetadata`), the copy Touchstone reads the JSON-LD with; container RDF in the LWS profile is derived through it. The storage description's RDF rendering is still this server's own mapping. The CID v1 context is bundled too |
 | 10 | **The authorization server is minimal** | Token exchange only, public clients, one key, tokens for this storage only; the core leaves the rest to OAuth |
 | 11 | *Retired 3 December 2026.* **`subject_identifier_types_supported` lists `"https"`** | The prose said values start with a scheme such as `"https:"`, while the example and the default said `"https"`, and the example was followed. Since #312 the LWS OAuth Profile's prose says `"https"` too, and requires it, so nothing departs any more |
 | 12 | **Moving is on by default, for containers too** | The core says servers SHOULD describe `MoveResource` only where their deployment requires it and restrict `appliesTo` to what they need. This server's deployments exist to exercise the protocol, so `lws.move.applies-to` defaults to `DataResource,Container`; set it to `DataResource` or `none` where moves are not wanted |
 | 13 | **A moved resource gets a new identifier (`preservesIdentifier: false`)** | Servers SHOULD preserve it. Here a resource's path is its container's path plus its name, and paths drive WAC inheritance, the type index and every IRI the server mints, so a resource whose IRI no longer said where it is would be governed by the wrong ACLs. The capability says so, the `200` reports the new identifier, and the old one answers `301` |
 | 14 | **The media types of the earlier drafts are still answered** | A client that ranks `application/lws+json` (or `application/lws+cid`) strictly above JSON-LD (or `application/cid`) gets the same document under that name, and the services accept `application/lws+json` bodies, so clients written for the drafts before 23 November 2026 keep working (lws-client among them, until it moves). Nothing changes for a client of the current drafts: `application/ld+json`, a wildcard or no `Accept` gets JSON-LD in the LWS profile, and the storage description is `application/cid` |
+| 15 | **A literal-valued linkset relation stored before 14 December 2026 is kept** | Earlier versions accepted `"title": "x"` and the like, for the core's old "core metadata"; RFC 9264 has relation values be arrays of link targets, and the draft now calls a linkset "a set of web links". New ones are refused (`422`), but one already stored is shown and accepted back unchanged — never sent as a header, as it is no link — so that no stored metadata is lost and no document the server hands out is refused when written back. A client removes it with `null` or a JSON Patch `remove` |
+| 16 | **A linkset's links are bounded by what a response's headers can carry** | Every link is a `Link` header of its resource since #323, and a header section has a size, Jetty's and every proxy's. A write whose declared types and user-defined links would take more than `lws.linkset.max-link-header-bytes` (2 KiB) of header lines is refused (`400`), so that no `GET` ever fails to send what the draft says it MUST; a linkset stored before the bound and over it is sent as far as the bound, with a warning |
 
 ## Open items
+
+- **`ExposedMetadata`** (#323, optional): container listings carry no properties from members'
+  descriptions, so no capability is described.
+- **#325** (merged 15 December, after this baseline): `realm` mandatory in the challenge, and a token
+  request's `resource` the requested URL mapped to its realm — the token endpoint accepts only the storage
+  URI today (TODO D-21).
+- **Touchstone** predates the drafts of 14 December; its `describedby` type-search tests assume a
+  client-chosen `describedby`, which the core now forbids.
 
 - **OpenID EdDSA ID tokens** cannot be verified, and the algorithm allow-list is seeded from the
   token's own header (a `TODO.md` low-tail item, not a spec change).

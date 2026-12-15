@@ -152,14 +152,20 @@ abstract class AbstractOperationsConformance {
         assertEquals(201, send("PUT", "/lhp/", null, "Link", "<https://www.w3.org/ns/lws#Container>; rel=\"type\"")
                 .statusCode());
         HttpResponse<String> created = send("POST", "/lhp/", "body", "Content-Type", "text/plain",
-                "Link", "<https://shapes.example/S>; rel=\"describedby\"",
+                "Link", "<https://shapes.example/S>; rel=\"profile\"; title=\"Shape\"",
+                "Link", "<https://shapes.example/Other>; rel=\"describedby\"",
                 "Link", "<https://elsewhere.example/acl>; rel=\"acl\"",
                 "Link", "<https://elsewhere.example/>; rel=\"up\"");
         assertEquals(201, created.statusCode());
         String location = created.headers().firstValue("Location").orElseThrow();
         String meta = location.substring(baseUrl.length()) + ".meta";
         JsonObject m = parse(send("GET", meta, null).body()).getJsonArray("linkset").getJsonObject(0);
-        assertEquals("https://shapes.example/S", m.getJsonArray("describedby").getJsonObject(0).getString("href"));
+        assertEquals("https://shapes.example/S", m.getJsonArray("profile").getJsonObject(0).getString("href"));
+        assertEquals("Shape", m.getJsonArray("profile").getJsonObject(0).getString("title"),
+                "target attributes come along");
+        // lws10-core, Create Resource: server-managed metadata "MUST NOT be overridden by
+        // client-provided links" -- describedby has been the server's since 14 December 2026.
+        assertEquals(location + ".desc", m.getJsonArray("describedby").getJsonObject(0).getString("href"));
         assertFalse(m.containsKey("acl"), "the acl link is the server's");
         assertTrue(!m.containsKey("up") || !m.toString().contains("elsewhere.example"),
                 "up is server-managed and cannot be overridden");
@@ -294,7 +300,7 @@ abstract class AbstractOperationsConformance {
         assertTrue(options.headers().firstValue("Allow").orElse("").contains("PATCH"));
 
         // Metadata writes MUST be conditional.
-        assertEquals(428, send("PATCH", "/lset.meta", "{\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}",
+        assertEquals(428, send("PATCH", "/lset.meta", "{\"profile\":[{\"href\":\"https://shapes.example/S\"}]}",
                 "Content-Type", "application/merge-patch+json").statusCode());
         // Wrong patch media type.
         assertEquals(415, send("PUT", "/lset.meta", "{}", "Content-Type", "application/json", "If-Match", etag)
@@ -302,13 +308,13 @@ abstract class AbstractOperationsConformance {
 
         // Conditional JSON Merge Patch adds a user-managed link.
         HttpResponse<String> patched = send("PATCH", "/lset.meta",
-                "{\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}",
+                "{\"profile\":[{\"href\":\"https://shapes.example/S\"}]}",
                 "Content-Type", "application/merge-patch+json", "If-Match", etag);
         assertEquals(204, patched.statusCode());
 
         JsonObject after = parse(send("GET", "/lset.meta", null).body()).getJsonArray("linkset").getJsonObject(0);
         assertEquals("https://shapes.example/S",
-                after.getJsonArray("describedby").getJsonObject(0).getString("href"));
+                after.getJsonArray("profile").getJsonObject(0).getString("href"));
 
         // A stale precondition is rejected.
         assertEquals(412, send("PATCH", "/lset.meta", "{\"license\":[{\"href\":\"https://x/\"}]}",
@@ -318,7 +324,9 @@ abstract class AbstractOperationsConformance {
     /**
      * A merge patch in the RFC 9264 form a GET returns is understood, not silently ignored
      * (Touchstone linkset-patch-merge): here the whole document read back, plus a license. An entry
-     * for another anchor is unprocessable, and a stale validator is a 412 before the body is read.
+     * for another anchor adds links about that anchor (lws10-core, Metadata, since 14 December 2026:
+     * user-defined links "including links with anchors different from the primary resource"), and a
+     * stale validator is a 412 before the body is read.
      */
     @Test
     void linksetMergePatchInTheDocumentFormItWasReadIn() throws Exception {
@@ -343,10 +351,15 @@ abstract class AbstractOperationsConformance {
         String other = "{\"linkset\":[{\"anchor\":\"" + baseUrl + "/elsewhere\","
                 + "\"license\":[{\"href\":\"https://x/\"}]}]}";
         String etag = after.headers().firstValue("ETag").orElseThrow();
-        assertEquals(422, send("PATCH", "/ldoc.meta", other, "Content-Type", "application/merge-patch+json",
-                "If-Match", etag).statusCode());
         assertEquals(412, send("PATCH", "/ldoc.meta", other, "Content-Type", "application/merge-patch+json",
                 "If-Match", "\"deadbeef00000000\"").statusCode());
+        assertEquals(204, send("PATCH", "/ldoc.meta", other, "Content-Type", "application/merge-patch+json",
+                "If-Match", etag).statusCode());
+        jakarta.json.JsonArray contexts = parse(send("GET", "/ldoc.meta", null).body()).getJsonArray("linkset");
+        assertEquals(2, contexts.size());
+        assertEquals(baseUrl + "/ldoc", contexts.getJsonObject(0).getString("anchor"));
+        assertEquals(baseUrl + "/elsewhere", contexts.getJsonObject(1).getString("anchor"));
+        assertEquals("https://x/", contexts.getJsonObject(1).getJsonArray("license").getJsonObject(0).getString("href"));
     }
 
     @Test
@@ -354,7 +367,7 @@ abstract class AbstractOperationsConformance {
         assertEquals(201, send("PUT", "/del", "<#it> <http://schema.org/name> \"x\" .",
                 "Content-Type", "text/turtle").statusCode());
         String etag = send("GET", "/del.meta", null).headers().firstValue("ETag").orElseThrow();
-        assertEquals(204, send("PATCH", "/del.meta", "{\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}",
+        assertEquals(204, send("PATCH", "/del.meta", "{\"profile\":[{\"href\":\"https://shapes.example/S\"}]}",
                 "Content-Type", "application/merge-patch+json", "If-Match", etag).statusCode());
         assertEquals(200, send("GET", "/del.meta", null).statusCode());
 
@@ -367,7 +380,7 @@ abstract class AbstractOperationsConformance {
         assertEquals(201, send("PUT", "/del", "<#it> <http://schema.org/name> \"y\" .",
                 "Content-Type", "text/turtle").statusCode());
         JsonObject reborn = parse(send("GET", "/del.meta", null).body()).getJsonArray("linkset").getJsonObject(0);
-        assertFalse(reborn.containsKey("describedby"), "a re-created path must not resurrect the old linkset");
+        assertFalse(reborn.containsKey("profile"), "a re-created path must not resurrect the old linkset");
     }
 
     /**
@@ -534,12 +547,12 @@ abstract class AbstractOperationsConformance {
 
         // RFC 6902 add of a user-managed relation (conditional, like merge patch).
         assertEquals(204, send("PATCH", "/ljp.meta",
-                "[{\"op\":\"add\",\"path\":\"/describedby\",\"value\":[{\"href\":\"https://shapes.example/S\"}]}]",
+                "[{\"op\":\"add\",\"path\":\"/profile\",\"value\":[{\"href\":\"https://shapes.example/S\"}]}]",
                 "Content-Type", "application/json-patch+json", "If-Match", etag).statusCode());
 
         JsonObject after = parse(send("GET", "/ljp.meta", null).body()).getJsonArray("linkset").getJsonObject(0);
         assertEquals("https://shapes.example/S",
-                after.getJsonArray("describedby").getJsonObject(0).getString("href"));
+                after.getJsonArray("profile").getJsonObject(0).getString("href"));
     }
 
     /**
@@ -604,28 +617,51 @@ abstract class AbstractOperationsConformance {
         // A Link header without Prefer: set-linkset does NOT touch the linkset (off by default).
         assertEquals(201, send("PUT", "/sl0", "<#it> <http://schema.org/name> \"x\" .",
                 "Content-Type", "text/turtle",
-                "Link", "<https://shapes.example/S>; rel=\"describedby\"").statusCode());
+                "Link", "<https://shapes.example/S>; rel=\"profile\"").statusCode());
         assertFalse(parse(send("GET", "/sl0.meta", null).body())
-                .getJsonArray("linkset").getJsonObject(0).containsKey("describedby"),
+                .getJsonArray("linkset").getJsonObject(0).containsKey("profile"),
                 "Link headers must be ignored without Prefer: set-linkset");
 
-        // PUT content + Prefer: set-linkset replaces the linkset from the Link headers.
+        // PUT content + Prefer: set-linkset replaces the linkset from the Link headers, anchors and
+        // target attributes included.
         HttpResponse<String> put = send("PUT", "/sl", "<#it> <http://schema.org/name> \"x\" .",
                 "Content-Type", "text/turtle", "Prefer", "set-linkset",
-                "Link", "<https://shapes.example/S>; rel=\"describedby\"");
+                "Link", "<https://shapes.example/S>; rel=\"profile\"; title=\"Shape\"",
+                "Link", "<https://people.example/alice>; rel=\"author\"; anchor=\"#it\"");
         assertEquals(201, put.statusCode());
         assertEquals("set-linkset", put.headers().firstValue("Preference-Applied").orElse(""));
-        JsonObject m = parse(send("GET", "/sl.meta", null).body()).getJsonArray("linkset").getJsonObject(0);
-        assertEquals("https://shapes.example/S", m.getJsonArray("describedby").getJsonObject(0).getString("href"));
+        jakarta.json.JsonArray contexts = parse(send("GET", "/sl.meta", null).body()).getJsonArray("linkset");
+        JsonObject m = contexts.getJsonObject(0);
+        assertEquals("https://shapes.example/S", m.getJsonArray("profile").getJsonObject(0).getString("href"));
+        assertEquals("Shape", m.getJsonArray("profile").getJsonObject(0).getString("title"));
+        assertEquals(baseUrl + "/sl#it", contexts.getJsonObject(1).getString("anchor"));
 
-        // PATCH content + Prefer: set-linkset merges another relation, keeping describedby.
+        // PATCH content + Prefer: set-linkset merges another relation, keeping profile.
         assertEquals(204, send("PATCH", "/sl", "INSERT DATA { <http://ex/s> <http://schema.org/x> \"y\" }",
                 "Content-Type", "application/sparql-update", "Prefer", "set-linkset",
                 "If-Match", etagOf("/sl"),
                 "Link", "<https://example/lic>; rel=\"license\"").statusCode());
         JsonObject after = parse(send("GET", "/sl.meta", null).body()).getJsonArray("linkset").getJsonObject(0);
-        assertEquals("https://shapes.example/S", after.getJsonArray("describedby").getJsonObject(0).getString("href"));
+        assertEquals("https://shapes.example/S", after.getJsonArray("profile").getJsonObject(0).getString("href"));
         assertEquals("https://example/lic", after.getJsonArray("license").getJsonObject(0).getString("href"));
+
+        // A read-only link stated otherwise than it is refuses the whole write, before the content is
+        // touched (lws10-core, Update Resource: content and metadata are one atomic operation).
+        String tag = etagOf("/sl");
+        assertEquals(409, send("PUT", "/sl", "<#it> <http://schema.org/name> \"changed\" .",
+                "Content-Type", "text/turtle", "Prefer", "set-linkset", "If-Match", tag,
+                "Link", "<https://shapes.example/S>; rel=\"describedby\"").statusCode());
+        assertEquals(tag, etagOf("/sl"), "the content was not written either");
+        // Echoing the server's own headers back is no attempt to change them.
+        HttpResponse<String> read = send("GET", "/sl", null);
+        java.util.List<String> echoed = new java.util.ArrayList<>();
+        for (String link : read.headers().allValues("Link")) {
+            echoed.add("Link");
+            echoed.add(link);
+        }
+        echoed.addAll(java.util.List.of("Content-Type", "text/turtle", "Prefer", "set-linkset", "If-Match", tag));
+        assertEquals(204, send("PUT", "/sl", "<#it> <http://schema.org/name> \"echoed\" .",
+                echoed.toArray(new String[0])).statusCode());
     }
 
     @Test
@@ -633,7 +669,7 @@ abstract class AbstractOperationsConformance {
         assertEquals(201, send("PUT", "/plr", "<#it> <http://schema.org/name> \"x\" .",
                 "Content-Type", "text/turtle").statusCode());
         String etag = send("GET", "/plr.meta", null).headers().firstValue("ETag").orElseThrow();
-        assertEquals(204, send("PATCH", "/plr.meta", "{\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}",
+        assertEquals(204, send("PATCH", "/plr.meta", "{\"profile\":[{\"href\":\"https://shapes.example/S\"}]}",
                 "Content-Type", "application/merge-patch+json", "If-Match", etag).statusCode());
 
         // include="up" -> only the anchor and the up relation are returned.
@@ -641,31 +677,216 @@ abstract class AbstractOperationsConformance {
         assertEquals("include", inc.headers().firstValue("Preference-Applied").orElse(""));
         JsonObject m = parse(inc.body()).getJsonArray("linkset").getJsonObject(0);
         assertTrue(m.containsKey("anchor") && m.containsKey("up"));
-        assertFalse(m.containsKey("describedby"));
+        assertFalse(m.containsKey("profile"));
         assertFalse(m.containsKey("type"));
 
-        // omit="describedby" -> that relation is dropped, the rest retained.
-        HttpResponse<String> om = send("GET", "/plr.meta", null, "Prefer", "omit=\"describedby\"");
+        // omit="profile" -> that relation is dropped, the rest retained.
+        HttpResponse<String> om = send("GET", "/plr.meta", null, "Prefer", "omit=\"profile\"");
         assertEquals("omit", om.headers().firstValue("Preference-Applied").orElse(""));
         JsonObject m2 = parse(om.body()).getJsonArray("linkset").getJsonObject(0);
-        assertFalse(m2.containsKey("describedby"));
+        assertFalse(m2.containsKey("profile"));
         assertTrue(m2.containsKey("type"));
     }
 
+    /**
+     * Since the core draft of 14 December 2026 a linkset's content is "a set of web links", each of
+     * which is also a {@code Link} header of its resource, and arbitrary metadata has a place of its
+     * own, the description resource. A literal-valued relation is therefore refused; target
+     * attributes such as {@code title} are part of a link and are kept.
+     */
     @Test
-    void literalMetadataRoundTrips() throws Exception {
+    void aLinksetHoldsLinksNotLiterals() throws Exception {
         assertEquals(201, send("PUT", "/lit", "<#it> <http://schema.org/name> \"x\" .",
                 "Content-Type", "text/turtle").statusCode());
         String etag = send("GET", "/lit.meta", null).headers().firstValue("ETag").orElseThrow();
-        // Literal title (string) + creator (string array) + an RFC 9264 title attribute on a target.
+        for (String notLinks : new String[] {"{\"title\":\"My Document\"}", "{\"creator\":[\"Alice\",\"Bob\"]}",
+                "{\"profile\":[{\"title\":\"no href\"}]}", "{\"two words\":[{\"href\":\"https://x/\"}]}"}) {
+            assertEquals(422, send("PATCH", "/lit.meta", notLinks, "Content-Type", "application/merge-patch+json",
+                    "If-Match", etag).statusCode(), notLinks);
+        }
         assertEquals(204, send("PATCH", "/lit.meta",
-                "{\"title\":\"My Document\",\"creator\":[\"Alice\",\"Bob\"],"
-                        + "\"describedby\":[{\"href\":\"https://shapes.example/S\",\"title\":\"Schema\"}]}",
+                "{\"profile\":[{\"href\":\"https://shapes.example/S\",\"title\":\"Schema\"}]}",
                 "Content-Type", "application/merge-patch+json", "If-Match", etag).statusCode());
         JsonObject m = parse(send("GET", "/lit.meta", null).body()).getJsonArray("linkset").getJsonObject(0);
-        assertEquals("My Document", m.getString("title"));
-        assertEquals("Alice", m.getJsonArray("creator").getString(0));
-        assertEquals("Schema", m.getJsonArray("describedby").getJsonObject(0).getString("title"));
+        assertEquals("Schema", m.getJsonArray("profile").getJsonObject(0).getString("title"));
+    }
+
+    // ----- lws10-core, Metadata: the Working Draft of 14 December 2026 (w3c/lws-protocol #323) -----
+
+    /**
+     * "The following restricted links relation types MUST have exactly one link in every linkset
+     * resource, with the primary resource as their anchor": linkset, describedby (the description
+     * resource) and the storage. "Any attempt by a client to modify them is an error and MUST be
+     * rejected as such by the server" -- whether it changes one, removes one by merge patch or JSON
+     * Patch, or reaches it through an anchor equivalent to the resource's. Stating them as they are,
+     * or leaving them out of a PUT, is no attempt.
+     */
+    @Test
+    void theLinksetHasItsReadOnlyLinksAndRefusesEveryChangeToThem() throws Exception {
+        assertEquals(201, send("PUT", "/ro", "x", "Content-Type", "text/plain").statusCode());
+        HttpResponse<String> get = send("GET", "/ro.meta", null);
+        JsonObject own = parse(get.body()).getJsonArray("linkset").getJsonObject(0);
+        assertEquals(baseUrl + "/ro", own.getString("anchor"));
+        assertEquals(baseUrl + "/ro.meta", own.getJsonArray("linkset").getJsonObject(0).getString("href"));
+        assertEquals(baseUrl + "/ro.desc", own.getJsonArray("describedby").getJsonObject(0).getString("href"));
+        assertEquals(linkTarget(send("GET", "/ro", null), "https://www.w3.org/ns/lws#storage"),
+                own.getJsonArray("https://www.w3.org/ns/lws#storage").getJsonObject(0).getString("href"));
+        String etag = get.headers().firstValue("ETag").orElseThrow();
+        String upper = baseUrl.replaceFirst("^http://localhost", "HTTP://LOCALHOST");
+        String[][] attempts = {
+            {"application/merge-patch+json", "{\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}"},
+            {"application/merge-patch+json", "{\"describedby\":null}"},
+            {"application/merge-patch+json", "{\"linkset\":[{\"anchor\":\"" + baseUrl + "/ro\",\"linkset\":null}]}"},
+            {"application/json-patch+json", "[{\"op\":\"replace\",\"path\":\"/linkset/0/describedby/0/href\","
+                    + "\"value\":\"https://shapes.example/S\"}]"},
+            {"application/json-patch+json", "[{\"op\":\"remove\",\"path\":\"/linkset/0/https:~1~1www.w3.org~1ns~1lws#storage\"}]"},
+            {"application/json-patch+json", "[{\"op\":\"add\",\"path\":\"/describedby\","
+                    + "\"value\":[{\"href\":\"https://shapes.example/S\"}]}]"},
+            // Relations the server sends itself and keeps out of the linkset.
+            {"application/merge-patch+json", "{\"acl\":[{\"href\":\"https://evil.example/acl\"}]}"},
+            {"application/merge-patch+json", "{\"linkset\":[{\"anchor\":\"https://elsewhere.example/\","
+                    + "\"acl\":[{\"href\":\"https://evil.example/acl\"}]}]}"},
+            // An anchor that is the resource's own IRI in another spelling is the resource's own.
+            {"application/merge-patch+json", "{\"linkset\":[{\"anchor\":\"" + upper + "/ro\","
+                    + "\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}]}"},
+            // Another anchor cannot be given the resource's own relations.
+            {"application/merge-patch+json", "{\"linkset\":[{\"anchor\":\"https://elsewhere.example/\","
+                    + "\"up\":[{\"href\":\"" + baseUrl + "/\"}]}]}"},
+        };
+        for (String[] attempt : attempts) {
+            HttpResponse<String> refused = send("PATCH", "/ro.meta", attempt[1], "Content-Type", attempt[0],
+                    "If-Match", etag);
+            assertEquals(409, refused.statusCode(), attempt[1] + " -> " + refused.body());
+        }
+        assertEquals(etag, send("GET", "/ro.meta", null).headers().firstValue("ETag").orElseThrow(),
+                "nothing was written");
+        // The document as read, PUT back, is no attempt to modify anything.
+        assertEquals(204, send("PUT", "/ro.meta", get.body(), "Content-Type", "application/linkset+json",
+                "If-Match", etag).statusCode());
+        // A PUT that leaves the server-managed links out keeps them.
+        assertEquals(204, send("PUT", "/ro.meta", "{\"linkset\":[{\"anchor\":\"" + baseUrl + "/ro\","
+                + "\"license\":[{\"href\":\"https://creativecommons.org/licenses/by/4.0/\"}]}]}",
+                "Content-Type", "application/linkset+json", "If-Match", etag).statusCode());
+        JsonObject kept = parse(send("GET", "/ro.meta", null).body()).getJsonArray("linkset").getJsonObject(0);
+        assertEquals(baseUrl + "/ro.desc", kept.getJsonArray("describedby").getJsonObject(0).getString("href"));
+        assertTrue(kept.containsKey("license"));
+        String tag = etagOf("/ro.meta");
+        assertEquals(409, send("PUT", "/ro.meta", "{\"linkset\":[{\"anchor\":\"" + baseUrl + "/ro\","
+                + "\"describedby\":[{\"href\":\"https://shapes.example/S\"}]}]}",
+                "Content-Type", "application/linkset+json", "If-Match", tag).statusCode());
+    }
+
+    /**
+     * "All responses MUST include all the links described in the associated linkset resource, as HTTP
+     * Link headers": the user-defined links with their target attributes, and links anchored
+     * elsewhere with their anchor. Prefer may omit or select relations, but never linkset, up, type
+     * or the storage link ("In all cases, the server MUST include").
+     */
+    @Test
+    void everyLinkOfTheLinksetIsALinkHeaderOfItsResource() throws Exception {
+        assertEquals(201, send("PUT", "/hdr", "x", "Content-Type", "text/plain").statusCode());
+        assertEquals(204, send("PATCH", "/hdr.meta", "["
+                + "{\"op\":\"add\",\"path\":\"/linkset/0/license\",\"value\":"
+                + "[{\"href\":\"https://creativecommons.org/licenses/by/4.0/\",\"title\":\"CC BY\"}]},"
+                + "{\"op\":\"add\",\"path\":\"/linkset/-\",\"value\":"
+                + "{\"anchor\":\"" + baseUrl + "/hdr#part\",\"author\":[{\"href\":\"https://people.example/a\"}]}}]",
+                "Content-Type", "application/json-patch+json", "If-Match", etagOf("/hdr.meta")).statusCode());
+        for (String method : new String[] {"GET", "HEAD"}) {
+            java.util.List<String> links = send(method, "/hdr", null).headers().allValues("Link");
+            assertTrue(links.contains("<https://creativecommons.org/licenses/by/4.0/>; rel=\"license\"; title=\"CC BY\""),
+                    links.toString());
+            assertTrue(links.contains("<https://people.example/a>; rel=\"author\"; anchor=\"" + baseUrl + "/hdr#part\""),
+                    links.toString());
+            assertTrue(links.contains("<" + baseUrl + "/hdr.desc>; rel=\"describedby\"; type=\"text/turtle\""),
+                    links.toString());
+        }
+        HttpResponse<String> omitted = send("GET", "/hdr", null, "Prefer", "omit=\"license describedby\"");
+        assertEquals("omit", omitted.headers().firstValue("Preference-Applied").orElse(""));
+        java.util.List<String> links = omitted.headers().allValues("Link");
+        assertFalse(links.stream().anyMatch(l -> l.contains("rel=\"license\"") || l.contains("rel=\"describedby\"")),
+                links.toString());
+        for (String always : new String[] {"rel=\"linkset\"", "rel=\"up\"", "rel=\"type\"",
+                "rel=\"https://www.w3.org/ns/lws#storage\""}) {
+            assertTrue(links.stream().anyMatch(l -> l.contains(always)), always + " in " + links);
+        }
+        java.util.List<String> only = send("GET", "/hdr", null, "Prefer", "include=\"author\"")
+                .headers().allValues("Link");
+        assertTrue(only.stream().anyMatch(l -> l.contains("rel=\"author\"")), only.toString());
+        assertFalse(only.stream().anyMatch(l -> l.contains("rel=\"license\"")), only.toString());
+        assertTrue(only.stream().anyMatch(l -> l.contains("rel=\"linkset\"")), only.toString());
+    }
+
+    /** A linkset whose links would not fit in a response's headers is refused when it is written. */
+    @Test
+    void aLinksetIsBoundedByWhatItsResourcesHeadersCanCarry() throws Exception {
+        assertEquals(201, send("PUT", "/big", "x", "Content-Type", "text/plain").statusCode());
+        StringBuilder targets = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            targets.append(i == 0 ? "" : ",").append("{\"href\":\"https://related.example/a/rather/long/path/")
+                    .append(i).append("\"}");
+        }
+        assertEquals(400, send("PATCH", "/big.meta", "{\"related\":[" + targets + "]}",
+                "Content-Type", "application/merge-patch+json", "If-Match", etagOf("/big.meta")).statusCode());
+    }
+
+    /**
+     * "Every container or data resource MUST have an associated description resource, which is
+     * created at the same time as the primary resource itself, and is only deleted when the primary
+     * resource is deleted. The description resource MUST be available as text/turtle."
+     */
+    @Test
+    void everyResourceHasADescriptionResource() throws Exception {
+        assertEquals(201, send("PUT", "/dsc", "x", "Content-Type", "text/plain").statusCode());
+        HttpResponse<String> empty = send("GET", "/dsc.desc", null);
+        assertEquals(200, empty.statusCode());
+        assertTrue(empty.headers().firstValue("Content-Type").orElse("").startsWith("text/turtle"));
+        assertTrue(empty.headers().allValues("Link").contains("<" + baseUrl + "/dsc>; rel=\"describes\""),
+                empty.headers().allValues("Link").toString());
+        String tag = empty.headers().firstValue("ETag").orElseThrow();
+
+        String turtle = "<dsc> <http://purl.org/dc/terms/title> \"A title\" .";
+        assertEquals(428, send("PUT", "/dsc.desc", turtle, "Content-Type", "text/turtle").statusCode());
+        assertEquals(415, send("PUT", "/dsc.desc", "A title", "Content-Type", "text/plain", "If-Match", tag)
+                .statusCode());
+        HttpResponse<String> put = send("PUT", "/dsc.desc", turtle, "Content-Type", "text/turtle", "If-Match", tag);
+        assertEquals(204, put.statusCode());
+        String written = put.headers().firstValue("ETag").orElseThrow();
+        assertEquals(412, send("PATCH", "/dsc.desc", "INSERT DATA { <http://x/s> <http://x/p> 1 }",
+                "Content-Type", "application/sparql-update", "If-Match", tag).statusCode());
+        assertEquals(204, send("PATCH", "/dsc.desc",
+                "INSERT DATA { <" + baseUrl + "/dsc> <http://purl.org/dc/terms/creator> \"Alice\" }",
+                "Content-Type", "application/sparql-update", "If-Match", written).statusCode());
+        String body = send("GET", "/dsc.desc", null, "Accept", "application/n-triples").body();
+        assertTrue(body.contains("<" + baseUrl + "/dsc> <http://purl.org/dc/terms/title> \"A title\""), body);
+        assertTrue(body.contains("\"Alice\""), body);
+
+        // Deleted only with its resource.
+        assertEquals(405, send("DELETE", "/dsc.desc", null).statusCode());
+        assertEquals(405, send("POST", "/dsc.desc", turtle, "Content-Type", "text/turtle").statusCode());
+        assertEquals(204, send("DELETE", "/dsc", null).statusCode());
+        assertEquals(404, send("GET", "/dsc.desc", null).statusCode());
+        assertEquals(201, send("PUT", "/dsc", "y", "Content-Type", "text/plain").statusCode());
+        assertFalse(send("GET", "/dsc.desc", null, "Accept", "application/n-triples").body().contains("A title"),
+                "a resource created again at the same IRI does not inherit the old description");
+
+        // Containers have one too, the storage root included. A name with the suffix is reserved, so
+        // a write to one is a write to the description of a resource that is not there.
+        assertEquals(201, send("PUT", "/dc/", null, "Link", "<https://www.w3.org/ns/lws#Container>; rel=\"type\"")
+                .statusCode());
+        assertEquals(200, send("GET", "/dc/.desc", null).statusCode());
+        assertEquals(200, send("GET", "/.desc", null).statusCode());
+        assertEquals(404, send("GET", "/nothing-here.desc", null).statusCode());
+        assertEquals(404, send("PUT", "/dc/notes.desc", "x", "Content-Type", "text/plain").statusCode());
+    }
+
+    /** The target of the first {@code Link} header of {@code response} with relation {@code rel}. */
+    private static String linkTarget(HttpResponse<String> response, String rel) {
+        for (String link : response.headers().allValues("Link")) {
+            if (link.contains("rel=\"" + rel + "\"")) {
+                return link.substring(link.indexOf('<') + 1, link.indexOf('>'));
+            }
+        }
+        throw new AssertionError("no " + rel + " link in " + response.headers().allValues("Link"));
     }
 
     @Test

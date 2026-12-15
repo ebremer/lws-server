@@ -196,6 +196,7 @@ public final class JettyLauncher {
             SslContextFactory.Server ssl) {
         HttpConfiguration httpsConfig = new HttpConfiguration();
         hideServerVersion(httpsConfig);
+        httpsConfig.setResponseHeaderSize(config.responseHeaderBytes());
         httpsConfig.addCustomizer(new SecureRequestCustomizer());
         if (config.behindProxy()) {
             httpsConfig.addCustomizer(new ForwardedRequestCustomizer());
@@ -237,6 +238,8 @@ public final class JettyLauncher {
     static ServerConnector httpConnector(Server server, LwsConfiguration config) {
         HttpConfiguration httpConfig = new HttpConfiguration();
         hideServerVersion(httpConfig);
+        // Room for the Link headers a resource's linkset adds to its responses (lws.linkset.max-link-header-bytes).
+        httpConfig.setResponseHeaderSize(config.responseHeaderBytes());
         if (config.behindProxy()) {
             httpConfig.addCustomizer(new ForwardedRequestCustomizer());
         }
@@ -363,7 +366,8 @@ public final class JettyLauncher {
             context.addServlet(access, config.accessGrantsPath() + "/*");
         }
         context.addServlet(new ServletHolder(new LwsResourceServlet(c.resourceService(), config,
-                c.aclService(), c.linksetService(), c.storageDescriptionResponder())), "/*");
+                c.aclService(), c.linksetService(), c.storageDescriptionResponder(),
+                c.descriptionService())), "/*");
         return context;
     }
 }

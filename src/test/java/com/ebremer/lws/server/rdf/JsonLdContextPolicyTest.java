@@ -185,7 +185,7 @@ class JsonLdContextPolicyTest {
         try (InputStream in = JsonLdSecurity.class.getResourceAsStream("/contexts/lws-v1.jsonld")) {
             assertNotNull(in, "the LWS context is not on the classpath");
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(in.readAllBytes());
-            assertEquals("e9cbd524866c0434cea8249681cb498a0b162809946b8bb25117dd7bcc8ac9e0",
+            assertEquals("440c26e5b6d8734289459dbbaebaa3378fe37af036c0d1aa4b13c281003fa0fb",
                     HexFormat.of().formatHex(digest));
         }
     }
