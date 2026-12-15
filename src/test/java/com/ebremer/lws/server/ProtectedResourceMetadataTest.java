@@ -132,9 +132,9 @@ class ProtectedResourceMetadataTest {
         assertEquals(401, r.statusCode());
         String metadata = base + WELL_KNOWN + "/prm/";
         assertEquals(List.of(
-                "Bearer resource_metadata=\"" + metadata + "\", as_uri=\"" + base + "\", realm=\"" + base + "/\"",
-                "DPoP resource_metadata=\"" + metadata + "\", as_uri=\"" + base + "\", realm=\"" + base
-                        + "/\", algs=\"" + DPOP_ALGS + "\""),
+                "Bearer realm=\"" + base + "/\", resource_metadata=\"" + metadata + "\", as_uri=\"" + base + "\"",
+                "DPoP realm=\"" + base + "/\", resource_metadata=\"" + metadata + "\", as_uri=\"" + base
+                        + "\", algs=\"" + DPOP_ALGS + "\""),
                 r.headers().allValues("WWW-Authenticate"));
         assertTrue(r.headers().allValues("Link").contains("<" + base + "/>; rel=\"" + STORAGE_REL + "\""),
                 "lws10-core: the 401 MUST link to the storage");
@@ -185,8 +185,8 @@ class ProtectedResourceMetadataTest {
     void anInvalidTokenIsRefusedWithTheMetadataAndTheError() throws Exception {
         HttpResponse<String> r = send("GET", base + "/prm/doc", "Bearer not.a.token", null, null);
         assertEquals(401, r.statusCode());
-        assertEquals("Bearer resource_metadata=\"" + base + WELL_KNOWN + "/prm/doc\", as_uri=\"" + base
-                + "\", realm=\"" + base + "/\", error=\"invalid_token\", error_description=\"invalid or expired "
+        assertEquals("Bearer realm=\"" + base + "/\", resource_metadata=\"" + base + WELL_KNOWN + "/prm/doc\", as_uri=\""
+                + base + "\", error=\"invalid_token\", error_description=\"invalid or expired "
                 + "credential\"", r.headers().firstValue("WWW-Authenticate").orElse(""));
         assertTrue(r.headers().allValues("Link").contains("<" + base + "/>; rel=\"" + STORAGE_REL + "\""));
         assertEquals(base + "/prm/doc", follow(r).getString("resource"));
@@ -279,15 +279,17 @@ class ProtectedResourceMetadataTest {
     /**
      * The metadata URL keeps the base path after the well-known one (RFC 9728 section 3.1), although
      * the proxy stripped it from the request this server received; without the legacy parameters the
-     * challenge is exactly what the current drafts define.
+     * challenge is exactly what the current drafts define: the realm (the storage URI, the access
+     * token's audience; the LWS OAuth Profile since #325) and the metadata.
      */
     @Test
     void underABasePathTheMetadataUrlCarriesIt() throws Exception {
         HttpResponse<String> r = send("GET", origin + "/c/doc?x=1", null, null, null);
         assertEquals(401, r.statusCode());
         String metadata = origin + WELL_KNOWN + "/lws/c/doc?x=1";
-        assertEquals(List.of("Bearer resource_metadata=\"" + metadata + "\"",
-                "DPoP resource_metadata=\"" + metadata + "\", algs=\"" + DPOP_ALGS + "\""),
+        String realm = "realm=\"" + prefixedBase + "/\", ";
+        assertEquals(List.of("Bearer " + realm + "resource_metadata=\"" + metadata + "\"",
+                "DPoP " + realm + "resource_metadata=\"" + metadata + "\", algs=\"" + DPOP_ALGS + "\""),
                 r.headers().allValues("WWW-Authenticate"));
         assertTrue(r.headers().allValues("Link").contains("<" + prefixedBase + "/>; rel=\"" + STORAGE_REL + "\""));
 
@@ -295,7 +297,7 @@ class ProtectedResourceMetadataTest {
                 .header("Accept", "application/lws+json").GET().build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(401, root.statusCode());
         assertTrue(root.headers().allValues("WWW-Authenticate")
-                .contains("Bearer resource_metadata=\"" + origin + WELL_KNOWN + "/lws/\""),
+                .contains("Bearer " + realm + "resource_metadata=\"" + origin + WELL_KNOWN + "/lws/\""),
                 root.headers().allValues("WWW-Authenticate").toString());
     }
 
@@ -315,7 +317,8 @@ class ProtectedResourceMetadataTest {
     void aRefusedCredentialUnderABasePath() throws Exception {
         HttpResponse<String> r = send("GET", origin + "/c/doc", "Bearer not.a.token", null, null);
         assertEquals(401, r.statusCode());
-        assertEquals("DPoP resource_metadata=\"" + origin + WELL_KNOWN + "/lws/c/doc\", algs=\"" + DPOP_ALGS
+        assertEquals("DPoP realm=\"" + prefixedBase + "/\", resource_metadata=\"" + origin + WELL_KNOWN
+                + "/lws/c/doc\", algs=\"" + DPOP_ALGS
                 + "\", error=\"invalid_token\", error_description=\"this storage requires DPoP-bound access tokens\"",
                 r.headers().firstValue("WWW-Authenticate").orElse(""));
     }

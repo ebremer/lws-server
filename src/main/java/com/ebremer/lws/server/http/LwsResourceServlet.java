@@ -573,6 +573,8 @@ public final class LwsResourceServlet extends HttpServlet {
 
     private void handlePost(HttpServletRequest req, HttpServletResponse resp, String path,
             LwsPrincipal principal) throws IOException {
+        String slug = req.getHeader("Slug");
+        describeIncoming(req, false, slug != null && slug.trim().endsWith("/"));
         requireWriteBeforeBody(req, path, principal, true);
         WriteRequest wr = new WriteRequest(req.getContentType(), readVerifiedBody(req),
                 HttpSupport.parseTypeHint(req), req.getHeader("Slug"));
@@ -597,6 +599,7 @@ public final class LwsResourceServlet extends HttpServlet {
             LwsPrincipal principal) throws IOException {
         IfMatch ifMatch = HttpSupport.ifMatch(req);
         IfNoneMatch ifNoneMatch = HttpSupport.ifNoneMatch(req);
+        describeIncoming(req, true, Iris.isContainerPath(path));
         requireWriteBeforeBody(req, path, principal, false);
         requirePutPrecondition(req, path, principal, ifMatch, ifNoneMatch);
         checkIfUnmodifiedSince(req, path, principal);
@@ -712,6 +715,30 @@ public final class LwsResourceServlet extends HttpServlet {
             linksets.requireApplicable(containerPath + "lws-new-resource" + (container ? "/" : ""), links);
         }
         return links;
+    }
+
+    /**
+     * Describe, for the access grants that authorize this {@code POST} or {@code PUT}, the resource it
+     * would create or the content it would put in place: the LWS ODRL Access Profile evaluates an
+     * asset collection's refinements for a create "against the resource being created, using the
+     * content and metadata supplied in the request that creates it", and a replacement must leave a
+     * member of the collection a member. Described as the write will store it
+     * ({@link ResourceService#describeIncoming}): the type resolved from the interaction model, the
+     * name and the media type; the media type stored; and the types its responses will carry — the
+     * structural ones and the declarable types its {@code Link: rel="type"} headers add to its
+     * metadata, which is all this server keeps of them. Set for these two methods only: a linkset,
+     * description or ACL write is no create, and its media type says nothing about a resource.
+     */
+    private void describeIncoming(HttpServletRequest req, boolean put, boolean nameIsContainer) {
+        Set<String> declared = new LinkedHashSet<>();
+        for (WebLink link : WebLinks.parse(java.util.Collections.list(req.getHeaders("Link")),
+                Iris.toIri(config.baseUri(), path(req)), false)) {
+            if (link.anchor() == null && link.rel().equals("type") && LinksetService.isDeclarableType(link.href())) {
+                declared.add(link.href());
+            }
+        }
+        com.ebremer.lws.server.core.RequestContext.setIncoming(ResourceService.describeIncoming(
+                HttpSupport.parseTypeHint(req), req.getContentType(), put, nameIsContainer, declared));
     }
 
     /**

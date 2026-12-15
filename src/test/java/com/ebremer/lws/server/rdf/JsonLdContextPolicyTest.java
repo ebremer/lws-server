@@ -185,7 +185,18 @@ class JsonLdContextPolicyTest {
         try (InputStream in = JsonLdSecurity.class.getResourceAsStream("/contexts/lws-v1.jsonld")) {
             assertNotNull(in, "the LWS context is not on the classpath");
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(in.readAllBytes());
-            assertEquals("440c26e5b6d8734289459dbbaebaa3378fe37af036c0d1aa4b13c281003fa0fb",
+            assertEquals("5a7ca60749e45ef38477f5b5c0906b21b631094ea12e4f195ca270de62de9820",
+                    HexFormat.of().formatHex(digest));
+        }
+    }
+
+    /** The ODRL profile's context is the Working Group's file of 15 December, byte for byte (#324). */
+    @Test
+    void theBundledOdrlProfileContextIsTheWorkingGroupsUnmodified() throws Exception {
+        try (InputStream in = JsonLdSecurity.class.getResourceAsStream("/contexts/lws-odrl-v1.jsonld")) {
+            assertNotNull(in, "the LWS ODRL profile context is not on the classpath");
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(in.readAllBytes());
+            assertEquals("23807036ccec39867d523bc82a26a5df48178e72191448ce4b9b3597db6d2d42",
                     HexFormat.of().formatHex(digest));
         }
     }

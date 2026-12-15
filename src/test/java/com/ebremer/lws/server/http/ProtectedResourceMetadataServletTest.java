@@ -91,8 +91,8 @@ class ProtectedResourceMetadataServletTest {
         assertEquals(Json.createArrayBuilder().add("https://b.example").add("https://a.example").build(),
                 get(config, PRM + "/doc").getJsonArray("authorization_servers"));
         // The first one is the legacy as_uri.
-        assertEquals("Bearer resource_metadata=\"https://storage.example" + PRM + "/doc\", "
-                + "as_uri=\"https://b.example\", realm=\"https://storage.example/\"",
+        assertEquals("Bearer realm=\"https://storage.example/\", resource_metadata=\"https://storage.example"
+                + PRM + "/doc\", as_uri=\"https://b.example\"",
                 HttpSupport.challenge("Bearer", config, request("GET", "/doc", null), null, null));
     }
 
@@ -125,10 +125,13 @@ class ProtectedResourceMetadataServletTest {
         assertEquals("DPoP realm=\"https://storage.example/\", algs=\"" + HttpSupport.DPOP_ALGS + "\"",
                 HttpSupport.challenge("DPoP", config, refused, null, null));
 
+        // realm is in every conforming challenge since the LWS OAuth Profile of 15 December 2026
+        // (w3c/lws-protocol #325), legacy parameters or not.
         LwsConfiguration bare = config("https://storage.example", "lws.oauth.enabled", "false",
                 "lws.oauth.legacy-challenge", "false");
-        assertEquals("Bearer", HttpSupport.challenge("Bearer", bare, refused, null, null));
-        assertEquals("Bearer error=\"invalid_token\", error_description=\"x\"",
+        assertEquals("Bearer realm=\"https://storage.example/\"",
+                HttpSupport.challenge("Bearer", bare, refused, null, null));
+        assertEquals("Bearer realm=\"https://storage.example/\", error=\"invalid_token\", error_description=\"x\"",
                 HttpSupport.challenge("Bearer", bare, refused, "invalid_token", "x"));
     }
 
@@ -138,13 +141,14 @@ class ProtectedResourceMetadataServletTest {
     void theLegacyParametersFollowResourceMetadataAndCanBeTurnedOff() {
         HttpServletRequest refused = request("GET", "/c/x", "q=1");
         String metadata = "https://storage.example" + PRM + "/c/x?q=1";
-        assertEquals("SAML2 resource_metadata=\"" + metadata + "\", realm=\"https://storage.example/\", "
+        assertEquals("SAML2 realm=\"https://storage.example/\", resource_metadata=\"" + metadata + "\", "
                 + "error=\"invalid_token\", error_description=\"no\"",
                 HttpSupport.challenge("SAML2", config("https://storage.example"), refused, "invalid_token", "no"));
         LwsConfiguration current = config("https://storage.example", "lws.oauth.legacy-challenge", "false");
-        assertEquals("Bearer resource_metadata=\"" + metadata + "\"",
+        assertEquals("Bearer realm=\"https://storage.example/\", resource_metadata=\"" + metadata + "\"",
                 HttpSupport.challenge("Bearer", current, refused, null, null));
-        assertEquals("DPoP resource_metadata=\"" + metadata + "\", algs=\"" + HttpSupport.DPOP_ALGS
+        assertEquals("DPoP realm=\"https://storage.example/\", resource_metadata=\"" + metadata
+                + "\", algs=\"" + HttpSupport.DPOP_ALGS
                 + "\", error=\"use_dpop_nonce\", error_description=\"a nonce is required in the DPoP proof\"",
                 HttpSupport.challenge("DPoP", current, refused, "use_dpop_nonce",
                         "a nonce is required in the DPoP proof"));

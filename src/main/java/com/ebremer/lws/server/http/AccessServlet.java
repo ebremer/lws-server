@@ -255,6 +255,14 @@ public final class AccessServlet extends HttpServlet {
                     continue;
                 }
                 JsonObject policy = value.asJsonObject();
+                if (com.ebremer.lws.server.core.OdrlAccessProfile.isOdrlPolicy(policy)) {
+                    // The current form: assignees and client constraints are per permission (#324).
+                    if (com.ebremer.lws.server.core.OdrlAccessProfile.visibleTo(policy, principal.webId(),
+                            principal.clientId())) {
+                        return true;
+                    }
+                    continue;
+                }
                 JsonValue assignee = policy.get("assignee");
                 if (assignee == null || assignee.getValueType() != JsonValue.ValueType.STRING
                         || !((jakarta.json.JsonString) assignee).getString().equals(principal.webId())) {

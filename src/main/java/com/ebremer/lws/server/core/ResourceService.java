@@ -406,7 +406,7 @@ public final class ResourceService {
             String childIri = pathToIri(childPath);
             Instant now = now();
             LwsResource child = storeContent(conn, childIri, childPath, type, req,
-                    now, now, ownerFor(principal, container), blobChanges, staged);
+                    now, now, ownerOfCreated(principal, container), blobChanges, staged);
             registry.put(conn, child);
             registry.put(conn, touch(container, now));
             ev[0] = new ResourceEvent(ActivityKind.CREATE, childIri, type, webId(principal), now);
@@ -501,7 +501,7 @@ public final class ResourceService {
             authorize(principal, parentIri, AclMode.APPEND);
             ResourceType type = requestedType;
             LwsResource child = storeContent(conn, iri, path, type, req,
-                    now, now, ownerFor(principal, parent), blobChanges, staged);
+                    now, now, ownerOfCreated(principal, parent), blobChanges, staged);
             registry.put(conn, child);
             registry.put(conn, touch(parent, now));
             created[0] = true;
@@ -1495,7 +1495,55 @@ public final class ResourceService {
         }
     }
 
-    private ResourceType resolveType(WriteRequest req, boolean isPut, boolean pathIsContainer) {
+    /**
+     * The resource a {@code POST} ({@code put} false) or {@code PUT} would make, described as the write
+     * will store it, before its body is read: its type, resolved by the same rule the write uses from
+     * the interaction-model hint, the name's shape ({@code nameIsContainer}: a {@code PUT} path or a
+     * {@code POST}'s {@code Slug} ending in {@code /}) and the media type; the media type it is stored
+     * with ({@code null} for a container, Turtle for an RDF source in no RDF media type, the bytes'
+     * own or {@code application/octet-stream} otherwise, as {@link #storeContent} has it); and the
+     * types its responses will carry in {@code Link: rel="type"} — the structural ones and the
+     * {@code declared} ones its request adds to its metadata. What the LWS ODRL Access Profile
+     * evaluates a create's refinements against ({@link RequestContext#incoming}). {@code null} for a
+     * request the write would refuse for its type anyway.
+     */
+    public static RequestContext.Incoming describeIncoming(TypeHint hint, String contentType, boolean put,
+            boolean nameIsContainer, Set<String> declared) {
+        ResourceType type;
+        try {
+            type = resolveType(new WriteRequest(contentType, null, hint, null), put, nameIsContainer);
+        } catch (LwsException contradictory) {
+            return null;
+        }
+        java.util.Set<String> types = new java.util.LinkedHashSet<>();
+        types.add(com.ebremer.lws.server.vocab.LDP.RESOURCE);
+        String mediaType;
+        switch (type) {
+            case CONTAINER -> {
+                types.add(com.ebremer.lws.server.vocab.LDP.BASIC_CONTAINER);
+                types.add(com.ebremer.lws.server.vocab.LWS.Container.getURI());
+                mediaType = null;
+            }
+            case RDF_SOURCE -> {
+                types.add(com.ebremer.lws.server.vocab.LDP.RDF_SOURCE);
+                types.add(com.ebremer.lws.server.vocab.LWS.DataResource.getURI());
+                mediaType = RdfFormats.isRdfContentType(contentType)
+                        ? RdfFormats.stripParameters(contentType) : RdfFormats.TURTLE;
+            }
+            default -> {
+                types.add(com.ebremer.lws.server.vocab.LDP.NON_RDF_SOURCE);
+                types.add(com.ebremer.lws.server.vocab.LWS.DataResource.getURI());
+                mediaType = contentType == null ? "application/octet-stream"
+                        : RdfFormats.stripParameters(contentType);
+            }
+        }
+        if (declared != null) {
+            types.addAll(declared);
+        }
+        return new RequestContext.Incoming(mediaType, types, type == ResourceType.CONTAINER);
+    }
+
+    private static ResourceType resolveType(WriteRequest req, boolean isPut, boolean pathIsContainer) {
         // A name's shape and an explicit interaction model can contradict each other, and picking
         // one silently is how a CONTAINER ends up registered at a slash-less IRI. Nothing downstream
         // survives that: `Iris.parentPath` reads the string, not the registered type, so `create`
@@ -1835,6 +1883,22 @@ public final class ResourceService {
 
     private static String webId(LwsPrincipal p) {
         return p == null ? null : p.webId();
+    }
+
+    /**
+     * The owner of a resource {@code principal} creates in {@code container}: the creator, when the
+     * storage's own authorization lets it create there; the container's owner, when only an access
+     * grant does ({@link Authorizer#allowsUnaided}). Ownership confers read, write and control in
+     * owner-based authorization, so a grantee made owner of what it creates would hold far more than
+     * its grant: a grant to create directly in one container would let it create a container and then
+     * anything beneath it, and a grant to create only JPEGs would let it replace the JPEG with
+     * anything (the LWS ODRL Access Profile, #324, 15 December 2026, made both expressible). Asked
+     * inside the create's transaction, right after the same question with grants allowed, from state
+     * the preceding {@code prepare} warmed.
+     */
+    private String ownerOfCreated(LwsPrincipal principal, LwsResource container) {
+        return authorizer.allowsUnaided(principal, container.iri(), AclMode.APPEND)
+                ? ownerFor(principal, container) : container.owner();
     }
 
     private static String ownerFor(LwsPrincipal principal, LwsResource parent) {

@@ -36,6 +36,12 @@ public final class GrantAuthorizer implements Authorizer {
                 || access.grants(principal, targetIri, mode, clock.instant());
     }
 
+    /** What the base authorizer alone permits: an access grant is no part of this answer. */
+    @Override
+    public boolean allowsUnaided(LwsPrincipal principal, String targetIri, AclMode mode) {
+        return base.allows(principal, targetIri, mode);
+    }
+
     /**
      * A grant only ever adds access, so if the base authorizer already permits everything then so
      * does this. The converse is not asked: a set of grants that happens to cover every resource is

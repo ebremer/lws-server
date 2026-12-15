@@ -83,7 +83,18 @@ public final class LWS {
     /** A storage controller's grant of the ability to perform actions on storage resources. */
     public static final Resource AccessGrant = r("AccessGrant");
 
-    /** The ODRL-based access profile defined by the LWS access-requests specification. */
+    /**
+     * The LWS ODRL Access Profile, as access requests and grants name it in each policy's
+     * {@code profile} and the access services in {@code conformsTo} (w3c/lws-protocol#324, 15 December
+     * 2026: "identified with the URL https://www.w3.org/TR/lws10-odrl-profile/").
+     */
+    public static final String ODRL_PROFILE = "https://www.w3.org/TR/lws10-odrl-profile/";
+
+    /**
+     * The identifier the access services advertised in {@code conformsTo} before #324, for the
+     * earlier form of access policy (type {@code AccessPolicy}), which this server still accepts. The
+     * vocabulary no longer defines the term.
+     */
     public static final String ACCESS_PROFILE = NS + "AccessProfile";
     /** The FOAF Agent class IRI, used as the {@code assignee} for public access. */
     public static final String FOAF_AGENT = "http://xmlns.com/foaf/0.1/Agent";

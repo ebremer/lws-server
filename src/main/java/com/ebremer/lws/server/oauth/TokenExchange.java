@@ -14,12 +14,13 @@ import com.nimbusds.jwt.SignedJWT;
 import com.ebremer.lws.server.LwsConfiguration;
 import com.ebremer.lws.server.auth.CredentialValidator;
 import com.ebremer.lws.server.core.LwsPrincipal;
+import com.ebremer.lws.server.core.WebLinks;
 
 /**
- * The embedded authorization server's OAuth 2.0 Token Exchange (RFC 8693), as lws10-core,
- * Authorization, specifies it: a client presents an authentication credential as the
- * {@code subject_token} and this storage as the {@code resource}, and receives an RFC 9068 access
- * token for this storage.
+ * The embedded authorization server's OAuth 2.0 Token Exchange (RFC 8693), as the LWS OAuth Profile
+ * specifies it: a client presents an authentication credential as the {@code subject_token} and, as
+ * the {@code resource}, the URL that answered it {@code 401}, and receives an RFC 9068 access token
+ * for that URL's realm — this storage.
  *
  * <p>The credential is validated by the authentication suite its {@code subject_token_type} names —
  * {@code …:id_token} for OpenID Connect, {@code …:jwt} for a self-signed controlled identifier
@@ -29,14 +30,19 @@ import com.ebremer.lws.server.core.LwsPrincipal;
  * <ul>
  *   <li>{@code iss} — this authorization server, which is this storage's base URI;</li>
  *   <li>{@code sub} and {@code client_id} — the credential's subject and client, both URIs;</li>
- *   <li>{@code aud} — exactly the storage URI, and nothing else, which is the only {@code resource}
- *       accepted (spelled with or without its trailing slash): lws10-core requires the
- *       {@code resource} to be the URI of the storage that contains the requested resource, as the
- *       {@code rel="https://www.w3.org/ns/lws#storage"} link of the {@code 401} gave it, and this
- *       authorization server issues tokens for this storage only and refuses every other one with
- *       {@code invalid_target}, as lws10-core requires of an unknown or untrusted storage. A single
- *       audience is what lws10-core's Audience Binding consideration asks of an authorization
- *       server, so the token cannot be replayed by one storage to another;</li>
+ *   <li>{@code aud} — exactly the realm URI, the storage URI, and nothing else. Since
+ *       w3c/lws-protocol #325 (15 December 2026) "the supplied value MUST be the requested URI that
+ *       produced the 401 (Unauthorized) response. The authorization server MUST determine the realm
+ *       URI of the identified resource and will use it to populate the aud (audience) claim", and
+ *       "MUST reject any request in which the resource parameter identifies a resource that does not
+ *       belong to a realm for which it issues access tokens, using the invalid_target error code"
+ *       (RFC 8707). This server has one realm, the storage, whose URI every {@code 401} names as
+ *       {@code realm}: a {@code resource} inside it — the storage URI itself (with or without its
+ *       trailing slash, as the drafts before #325 had clients send), or any URL beneath it, compared
+ *       in RFC 3986 normal form — gets a token for it, and any other, or one with a fragment, which
+ *       RFC 8707 forbids, is {@code invalid_target}. A single audience is what the profile's Audience
+ *       Binding consideration asks of an authorization server, so the token cannot be replayed by one
+ *       storage to another;</li>
  *   <li>{@code exp}, {@code iat}, {@code jti} — a lifetime of
  *       {@code lws.oauth.access-token-lifetime-seconds} (300 by default, as lws10-core recommends),
  *       never outliving the credential it was exchanged for;</li>
@@ -130,11 +136,12 @@ public final class TokenExchange {
         }
         String resource = params.get("resource");
         if (resource == null || resource.isBlank()) {
-            throw new OAuthError(400, "invalid_request", "resource is required: the URI of the storage");
+            throw new OAuthError(400, "invalid_request",
+                    "resource is required: the URL that answered 401 (RFC 8707)");
         }
-        if (!identifiesThisStorage(resource)) {
+        if (realmOf(resource) == null) {
             throw new OAuthError(400, "invalid_target", "this authorization server issues tokens only for "
-                    + config.storageIri());
+                    + "the realm " + config.storageIri() + ", and " + resource + " is not in it");
         }
         String audience = params.get("audience");
         if (audience != null && !identifiesThisStorage(audience)) {
@@ -200,6 +207,33 @@ public final class TokenExchange {
     /** The storage URI, or the base URI it is — with or without the trailing slash. */
     private boolean identifiesThisStorage(String uri) {
         return uri.equals(config.storageIri()) || uri.equals(config.baseUri());
+    }
+
+    /**
+     * The realm URI of the resource a token request names (the LWS OAuth Profile, #325): the storage
+     * URI, for the storage itself or any absolute URL inside it, compared in RFC 3986 normal form so
+     * that {@code HTTPS://Storage.Example:443/c/x} is inside {@code https://storage.example/}; else
+     * {@code null}. A URL with a fragment is no resource indicator (RFC 8707 section 2) and has none.
+     */
+    private String realmOf(String resource) {
+        if (identifiesThisStorage(resource)) {
+            return config.storageIri();
+        }
+        URI uri;
+        try {
+            uri = new URI(resource);
+        } catch (Exception e) {
+            return null;
+        }
+        if (!uri.isAbsolute() || uri.getRawFragment() != null) {
+            return null;
+        }
+        String canonical = WebLinks.canonical(resource);
+        String storage = WebLinks.canonical(config.storageIri());
+        String base = WebLinks.canonical(config.baseUri());
+        boolean inside = canonical.equals(storage) || canonical.equals(base)
+                || canonical.startsWith(storage.endsWith("/") ? storage : storage + "/");
+        return inside ? config.storageIri() : null;
     }
 
     private static boolean isUri(String value) {

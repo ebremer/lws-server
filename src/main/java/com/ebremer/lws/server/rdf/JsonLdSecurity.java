@@ -147,10 +147,11 @@ public final class JsonLdSecurity {
      * which lws10-core's LWS profile is defined by. Its URL still answers 404, so the file is the
      * Working Group's CI build of {@code lws10-vocab/vocabulary.yml}, as published at
      * {@code https://w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld} after
-     * w3c/lws-protocol dee55cc (14 December 2026, Last-Modified 17:46 GMT; it adds the
-     * {@code ExposedMetadata} capability of w3c/lws-protocol#323 to the build of 30 November, which
-     * defined a data resource's {@code representations}, #277), unmodified (sha256
-     * {@code 440c26e5b6d8734289459dbbaebaa3378fe37af036c0d1aa4b13c281003fa0fb}) — the file the
+     * w3c/lws-protocol c7e94f0 (15 December 2026, Last-Modified 15:19 GMT; it drops the
+     * {@code AccessProfile} and {@code AccessPolicy} terms that w3c/lws-protocol#324 moved into the
+     * ODRL profile's own context, from the build of 14 December, which added {@code ExposedMetadata},
+     * #323), unmodified (sha256
+     * {@code 5a7ca60749e45ef38477f5b5c0906b21b631094ea12e4f195ca270de62de9820}) — the file the
      * Touchstone harness bundles and the Working Group checks its tabbed examples with. Replace it
      * byte for byte when the vocabulary changes; a hand-edited copy would let this server's RDF and a
      * client's reading of the same document disagree.
@@ -161,10 +162,19 @@ public final class JsonLdSecurity {
      * {@code DataResource}, {@code items} and {@code totalItems} only on a {@code Container}), so a
      * document that redefines one of its terms is refused by the JSON-LD processor, as any
      * protected-term redefinition is.
+     *
+     * <p>{@code lws/odrl/v1} is the LWS ODRL Access Profile's context (w3c/lws-protocol#324, 15 December
+     * 2026), which an access request or grant whose policies use that profile "MUST include" beside
+     * {@code lws/v1}. Its URL answers 404 too, so the file is the profile's {@code context.jsonld} as
+     * published at {@code https://w3c.github.io/lws-protocol/lws10-odrl-profile/context.jsonld} after
+     * c7e94f0, unmodified (sha256
+     * {@code 23807036ccec39867d523bc82a26a5df48178e72191448ce4b9b3597db6d2d42}); the profile leaves its
+     * digest a TODO and advises bundling.
      */
     private static final java.util.Map<String, String> BUNDLED = java.util.Map.of(
             "https://www.w3.org/ns/cid/v1", "/contexts/cid-v1.jsonld",
-            "https://www.w3.org/ns/lws/v1", "/contexts/lws-v1.jsonld");
+            "https://www.w3.org/ns/lws/v1", "/contexts/lws-v1.jsonld",
+            "https://www.w3.org/ns/lws/odrl/v1", "/contexts/lws-odrl-v1.jsonld");
 
     /** A bundled context, parsed, or {@code null} if {@code url} is not one. */
     private static Document bundled(URI url) throws JsonLdError {
