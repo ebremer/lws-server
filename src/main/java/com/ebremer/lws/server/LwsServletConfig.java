@@ -83,6 +83,20 @@ public class LwsServletConfig {
             if (!components.config().basePath().isEmpty() && factory instanceof AbstractServletWebServerFactory a) {
                 a.getSession().getCookie().setPath(components.config().basePath());
             }
+            // Room for the Link headers a resource's linkset adds to its responses, as
+            // JettyLauncher.httpConnector gives them (lws.linkset.max-link-header-bytes).
+            if (factory instanceof JettyServletWebServerFactory jetty) {
+                int responseHeaderBytes = components.config().responseHeaderBytes();
+                jetty.addServerCustomizers(server -> {
+                    for (org.eclipse.jetty.server.Connector connector : server.getConnectors()) {
+                        for (ConnectionFactory cf : connector.getConnectionFactories()) {
+                            if (cf instanceof HttpConnectionFactory http) {
+                                http.getHttpConfiguration().setResponseHeaderSize(responseHeaderBytes);
+                            }
+                        }
+                    }
+                });
+            }
             // Behind a TLS-terminating reverse proxy, add Jetty's ForwardedRequestCustomizer so the
             // request scheme/host and isSecure() reflect the X-Forwarded-* / Forwarded (RFC 7239)
             // headers from the proxy (mirrors JettyLauncher.httpConnector for the bare-Jetty path).
@@ -104,7 +118,7 @@ public class LwsServletConfig {
     public ServletRegistrationBean<LwsResourceServlet> resourceServlet(LwsComponents c) {
         ServletRegistrationBean<LwsResourceServlet> bean = new ServletRegistrationBean<>(
                 new LwsResourceServlet(c.resourceService(), c.config(), c.aclService(), c.linksetService(),
-                        c.storageDescriptionResponder()), "/*");
+                        c.storageDescriptionResponder(), c.descriptionService()), "/*");
         bean.setName("lwsResource");
         bean.setLoadOnStartup(1);
         return bean;

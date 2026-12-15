@@ -58,6 +58,8 @@ class ReservedNameTest {
         for (String reserved : new String[] {
                 "/.acl", "/x.acl", "/c/x.acl", "/c/.acl", "/c/x.acl/", "/c/.acl/", "/..acl",
                 "/.meta", "/x.meta", "/c/.meta", "/c/x.meta/",
+                // The auxiliary description resource, since lws10-core of 14 December 2026.
+                "/.desc", "/x.desc", "/c/.desc", "/c/x.desc/", "/c/x.DESC",
                 "/.lws", "/.lws/", "/.lws/storage-description",
                 "/app", "/app/", "/app/oidc-login", "/callback", "/callback/x",
                 // Reserved whether or not TLS automation is currently on: a name that becomes
@@ -86,9 +88,10 @@ class ReservedNameTest {
     /** Whatever the router hides, the guard must cover — the asymmetry that made C2 possible. */
     @Test
     void theReservedSetIsASupersetOfWhatTheRouterDivertsAway() {
-        for (String path : new String[] { "/.acl", "/c/x.acl", "/.meta", "/c/x.meta", "/.lws",
-                "/.lws/jwks", "/x.ACL" }) {
-            boolean diverted = Iris.isAclPath(path) || Iris.isLinksetPath(path) || config.isSystemPath(path);
+        for (String path : new String[] { "/.acl", "/c/x.acl", "/.meta", "/c/x.meta", "/.desc", "/c/x.desc",
+                "/.lws", "/.lws/jwks", "/x.ACL" }) {
+            boolean diverted = Iris.isAclPath(path) || Iris.isLinksetPath(path) || Iris.isDescriptionPath(path)
+                    || config.isSystemPath(path);
             assertTrue(!diverted || config.isReservedPath(path), path + " is diverted but not reserved");
         }
     }
@@ -112,6 +115,13 @@ class ReservedNameTest {
     void refusesToCreateAResourceAtALinksetAddress() {
         assertEquals(409, conflictFrom(() -> service.create("/c/", ALICE, rdf("report.meta"))));
         assertEquals(409, conflictFrom(() -> service.create("/c/", ALICE, rdf(".meta"))));
+    }
+
+    /** The same for a description address: the router sends it to the description of {@code report}. */
+    @Test
+    void refusesToCreateAResourceAtADescriptionAddress() {
+        assertEquals(409, conflictFrom(() -> service.create("/c/", ALICE, rdf("report.desc"))));
+        assertEquals(409, conflictFrom(() -> service.create("/c/", ALICE, rdf(".desc"))));
     }
 
     /** Finding L17: the console and login trees are occupied by filters, not by the resource API. */

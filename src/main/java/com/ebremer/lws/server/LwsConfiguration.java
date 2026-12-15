@@ -102,6 +102,7 @@ public final class LwsConfiguration {
     // DPoP: require a server-issued nonce in proofs (RFC 9449 §8).
     private final long maxRequestBytes;
     private final long linksetMaxBytes;
+    private final long linksetMaxLinkHeaderBytes;
     private final boolean maskForbiddenAsNotFound;
     private final boolean dpopRequireNonce;
     private final boolean dpopRequire;
@@ -261,6 +262,13 @@ public final class LwsConfiguration {
         // by more than one level.
         this.linksetMaxBytes =
                 getLong(p, "lws.linkset.max-bytes", 1024L * 1024, 1024, Integer.MAX_VALUE);
+        // Every link in a linkset is also a Link header of its resource (lws10-core, Read Resource,
+        // since the Working Draft of 14 December 2026), and a response's header section has a size:
+        // Jetty's buffer, sized from this, and every proxy's in front of it (nginx's default
+        // proxy_buffer_size is one memory page). A linkset whose links would not fit is refused
+        // when it is written, so no read can fail to send what the draft says it MUST.
+        this.linksetMaxLinkHeaderBytes =
+                getLong(p, "lws.linkset.max-link-header-bytes", 2048, 256, 64L * 1024);
         // Existence is resolved before authorization, so 403-versus-404 told a client which
         // resources are there. Masked by default; an operator who would rather their clients see
         // an honest 403 can turn it off, at the cost of that disclosure.
@@ -1145,6 +1153,22 @@ public final class LwsConfiguration {
     /** Maximum serialized size of one resource's user-managed linkset metadata (finding N5). */
     public long linksetMaxBytes() {
         return linksetMaxBytes;
+    }
+
+    /**
+     * Maximum size, in bytes of {@code Link} header lines, of the links a resource's linkset adds to
+     * its responses: its declared types and user-defined links.
+     */
+    public long linksetMaxLinkHeaderBytes() {
+        return linksetMaxLinkHeaderBytes;
+    }
+
+    /**
+     * The response header buffer the HTTP connectors are given: room for the linkset's links on top
+     * of everything else a response carries, with long IRIs. Jetty's default is 8 KiB.
+     */
+    public int responseHeaderBytes() {
+        return (int) Math.max(16 * 1024, linksetMaxLinkHeaderBytes + 12 * 1024);
     }
 
     /** Whether an authenticated principal without Read is answered 404 rather than 403. */

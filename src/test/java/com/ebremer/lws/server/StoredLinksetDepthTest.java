@@ -80,70 +80,71 @@ class StoredLinksetDepthTest {
 
     /**
      * The regression. Each request is trivially small and individually inside the body bound; what
-     * grows is the composition. The run must be refused before the stored document stops being
-     * readable, and the resource must still work afterwards.
+     * grew was the composition, a JSON Patch reaching deeper into what was already stored. Since the
+     * core draft of 14 December 2026 a linkset holds links, and a relation whose value is a nested
+     * object is no link: the very first deep write is refused, and the resource still works.
      */
     @Test
     void repeatedPatchesCannotDeepenTheStoredLinksetPastTheBound() throws Exception {
         assertEquals(201, send("PUT", "/deep", "x", "Content-Type", "text/plain").statusCode());
 
         String pointer = "/example";
-        assertApplied(patch("/deep.meta",
-                "[{\"op\":\"add\",\"path\":\"" + pointer + "\",\"value\":" + nested(40) + "}]"));
-
-        boolean refused = false;
-        for (int round = 0; round < 40 && !refused; round++) {
-            pointer += "/a".repeat(40);
-            int status = patch("/deep.meta",
-                    "[{\"op\":\"add\",\"path\":\"" + pointer + "\",\"value\":" + nested(40) + "}]");
-            if (status == 400 || status == 409) {
-                refused = true;
-            } else {
-                assertApplied(status, "unexpected status while deepening the stored linkset");
-            }
-        }
-        assertTrue(refused, "the stored linkset grew without ever being refused");
+        int first = patch("/deep.meta",
+                "[{\"op\":\"add\",\"path\":\"" + pointer + "\",\"value\":" + nested(40) + "}]");
+        assertEquals(422, first, "a nested object is not a set of links");
+        // A target attribute cannot nest either: it is a string, or strings and {value, language}s.
+        assertEquals(422, patch("/deep.meta", "[{\"op\":\"add\",\"path\":\"/related\",\"value\":"
+                + "[{\"href\":\"https://x.example/\",\"ext\":" + nested(40) + "}]}]"));
 
         // ...and what is stored is still readable, and still writable.
         HttpResponse<String> get = send("GET", "/deep.meta", null);
         assertEquals(200, get.statusCode(), "the stored linkset must still be readable");
         assertNotNull(get.body());
         assertTrue(get.body().contains("anchor"), "the linkset must still render its server links");
-        assertApplied(patch("/deep.meta", "[{\"op\":\"add\",\"path\":\"/note\",\"value\":\"ok\"}]"),
+        assertApplied(patch("/deep.meta",
+                "[{\"op\":\"add\",\"path\":\"/note\",\"value\":[{\"href\":\"https://x.example/ok\"}]}]"),
                 "an ordinary patch must still succeed after the refusal");
     }
 
     /**
-     * The size half. {@code copy} from {@code ""} duplicates the whole document into a new member:
-     * one level deeper, twice the size. A depth bound alone permits sixty of those, which is heap
-     * exhaustion inside the store's single global writer lock.
+     * The size half. {@code copy} from {@code ""} duplicated the whole document into a new member:
+     * one level deeper, twice the size. Such a member is no link now; and copying one relation's
+     * links into another, which is, grows the linkset only until its links would no longer fit in
+     * the resource's {@code Link} headers ({@code lws.linkset.max-link-header-bytes}), which every
+     * linkset write is held to.
      */
     @Test
     void aCopyPatchCannotDoubleTheStoredLinksetWithoutLimit() throws Exception {
         assertEquals(201, send("PUT", "/wide", "x", "Content-Type", "text/plain").statusCode());
-        assertApplied(patch("/wide.meta",
-                "[{\"op\":\"add\",\"path\":\"/seed\",\"value\":\"" + "0123456789".repeat(200) + "\"}]"));
+        assertApplied(patch("/wide.meta", "[{\"op\":\"add\",\"path\":\"/seed\",\"value\":"
+                + "[{\"href\":\"https://x.example/" + "0123456789".repeat(20) + "\"}]}]"));
+        assertEquals(422, patch("/wide.meta", "[{\"op\":\"copy\",\"from\":\"\",\"path\":\"/dup\"}]"));
 
         boolean refused = false;
         for (int round = 0; round < 30 && !refused; round++) {
             int status = patch("/wide.meta",
-                    "[{\"op\":\"copy\",\"from\":\"\",\"path\":\"/dup" + round + "\"}]");
+                    "[{\"op\":\"copy\",\"from\":\"/seed\",\"path\":\"/dup" + round + "\"}]");
             if (status == 400 || status == 409) {
                 refused = true;
             } else {
-                assertApplied(status, "unexpected status while doubling the stored linkset");
+                assertApplied(status, "unexpected status while growing the stored linkset");
             }
         }
-        assertTrue(refused, "the stored linkset doubled unboundedly");
+        assertTrue(refused, "the stored linkset grew unboundedly");
         assertEquals(200, send("GET", "/wide.meta", null).statusCode());
     }
 
-    /** A linkset at the bound still round-trips: what the server hands out, it accepts back. */
+    /** A linkset near the bound still round-trips: what the server hands out, it accepts back. */
     @Test
     void aLinksetTheServerRendersIsOneItWillAcceptBack() throws Exception {
         assertEquals(201, send("PUT", "/round", "x", "Content-Type", "text/plain").statusCode());
+        StringBuilder targets = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            targets.append(i == 0 ? "" : ",").append("{\"href\":\"https://x.example/").append(i)
+                    .append("\",\"title\":\"Caf\u00e9 \\\"").append(i).append("\\\"\",\"hreflang\":[\"en\",\"fr\"]}");
+        }
         assertApplied(patch("/round.meta",
-                "[{\"op\":\"add\",\"path\":\"/example\",\"value\":" + nested(60) + "}]"));
+                "[{\"op\":\"add\",\"path\":\"/related\",\"value\":[" + targets + "]}]"));
 
         HttpResponse<String> get = send("GET", "/round.meta", null);
         assertEquals(200, get.statusCode());

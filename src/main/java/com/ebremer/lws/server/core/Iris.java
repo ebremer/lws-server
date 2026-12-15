@@ -61,12 +61,20 @@ public final class Iris {
     /** The reserved suffix identifying a resource's linkset (metadata) resource. */
     public static final String LINKSET_SUFFIX = ".meta";
 
+    /**
+     * The reserved suffix identifying a resource's auxiliary description resource (lws10-core,
+     * Metadata, since the Working Draft of 14 December 2026): the RDF a client attaches to a
+     * resource, which its linkset names with {@code rel="describedby"}.
+     */
+    public static final String DESCRIPTION_SUFFIX = ".desc";
+
     public static boolean isAclPath(String path) {
         return path.endsWith(ACL_SUFFIX);
     }
 
     /**
-     * True if the final segment of {@code path} is reserved for a resource's ACL or linkset.
+     * True if the final segment of {@code path} is reserved for a resource's ACL, linkset or
+     * description.
      *
      * <p>The trailing slash is stripped first, so a <em>container</em> named {@code .acl} is
      * reserved too. The router does not divert that form today, but {@code Slug: .acl/} reaches it
@@ -77,7 +85,8 @@ public final class Iris {
      */
     public static boolean hasReservedSuffix(String path) {
         String segment = stripTrailingSlash(path).toLowerCase(Locale.ROOT);
-        return segment.endsWith(ACL_SUFFIX) || segment.endsWith(LINKSET_SUFFIX);
+        return segment.endsWith(ACL_SUFFIX) || segment.endsWith(LINKSET_SUFFIX)
+                || segment.endsWith(DESCRIPTION_SUFFIX);
     }
 
     /** The linkset (metadata) resource IRI/path for a resource, e.g. {@code /a/b} -> {@code /a/b.meta}. */
@@ -92,6 +101,23 @@ public final class Iris {
     /** The resource path a linkset path describes, e.g. {@code /a/b.meta} -> {@code /a/b}, {@code /a/.meta} -> {@code /a/}. */
     public static String linksetTargetPath(String linksetPath) {
         return linksetPath.substring(0, linksetPath.length() - LINKSET_SUFFIX.length());
+    }
+
+    /**
+     * The auxiliary description resource IRI/path for a resource, e.g. {@code /a/b} ->
+     * {@code /a/b.desc}, {@code /a/} -> {@code /a/.desc}.
+     */
+    public static String description(String iriOrPath) {
+        return iriOrPath + DESCRIPTION_SUFFIX;
+    }
+
+    public static boolean isDescriptionPath(String path) {
+        return path.endsWith(DESCRIPTION_SUFFIX);
+    }
+
+    /** The resource path a description path describes, e.g. {@code /a/b.desc} -> {@code /a/b}. */
+    public static String descriptionTargetPath(String descriptionPath) {
+        return descriptionPath.substring(0, descriptionPath.length() - DESCRIPTION_SUFFIX.length());
     }
 
     /**

@@ -33,6 +33,7 @@ import com.ebremer.lws.server.core.LwsPrincipal;
 import com.ebremer.lws.server.vocab.LWS;
 import com.ebremer.lws.server.core.AccessService;
 import com.ebremer.lws.server.core.Authorizer;
+import com.ebremer.lws.server.core.DescriptionService;
 import com.ebremer.lws.server.core.LinksetService;
 import com.ebremer.lws.server.core.ResourceRegistry;
 import com.ebremer.lws.server.core.ResourceService;
@@ -77,6 +78,7 @@ public final class LwsComponents implements AutoCloseable {
     private final TokenExchange tokenExchange;     // nullable: likewise
     private final SearchIndexService searchIndexService;
     private final LinksetService linksetService;
+    private final DescriptionService descriptionService;
     private final AccessService accessService;
     private final LwsCredentialValidator credentialValidator;
     private final DpopValidator dpopValidator;
@@ -151,6 +153,13 @@ public final class LwsComponents implements AutoCloseable {
         this.linksetService = new LinksetService(rdfStore, resourceService, config);
         this.resourceService.addDeleteCleanup(linksetService); // drop a resource's metadata with the delete
         this.resourceService.addRelocation(linksetService); // and carry it to the new IRI with a move
+        // A read sends the linkset's links as Link headers, read in the same transaction as the resource.
+        this.resourceService.setLinkReader(linksetService::headerLinks);
+        // Every container and data resource has an auxiliary description resource (lws10-core,
+        // Metadata, since the Working Draft of 14 December 2026), bound to it the same way.
+        this.descriptionService = new DescriptionService(rdfStore, resourceService, config);
+        this.resourceService.addDeleteCleanup(descriptionService);
+        this.resourceService.addRelocation(descriptionService);
         // A grant's `type` constraint reads the types a target's metadata declares, which are
         // advertised in its Link headers alongside the structural ones.
         this.accessService.setLinksets(linksetService);
@@ -222,6 +231,9 @@ public final class LwsComponents implements AutoCloseable {
         this.pac4jConfig = Pac4jSupport.buildConfig(config);
 
         this.resourceService.ensureStorageRoot();
+        // A resource named *.desc before the suffix was reserved is now out of reach; say so.
+        this.descriptionService.warnAboutShadowedResources();
+        this.linksetService.warnAboutLegacyRelations();
         if (aclService != null) {
             resourceService.addDeleteCleanup(aclService); // drop a resource's ACL with the delete (H24)
             resourceService.addRelocation(aclService); // and carry it to the new IRI with a move
@@ -319,6 +331,10 @@ public final class LwsComponents implements AutoCloseable {
 
     public LinksetService linksetService() {
         return linksetService;
+    }
+
+    public DescriptionService descriptionService() {
+        return descriptionService;
     }
 
     public AccessService accessService() {

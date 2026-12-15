@@ -18,6 +18,7 @@ import com.ebremer.lws.server.LwsConfiguration;
 import com.ebremer.lws.server.auth.AuthenticationFilter;
 import com.ebremer.lws.server.auth.WacAclService;
 import com.ebremer.lws.server.core.AclMode;
+import com.ebremer.lws.server.core.DescriptionService;
 import com.ebremer.lws.server.core.Etags;
 import com.ebremer.lws.server.core.IfMatch;
 import com.ebremer.lws.server.core.IfNoneMatch;
@@ -33,6 +34,8 @@ import com.ebremer.lws.server.core.ResourceService.PutOutcome;
 import com.ebremer.lws.server.core.ResourceService.ReadResult;
 import com.ebremer.lws.server.core.ResourceService.WriteRequest;
 import com.ebremer.lws.server.core.ResourceType;
+import com.ebremer.lws.server.core.WebLink;
+import com.ebremer.lws.server.core.WebLinks;
 import com.ebremer.lws.server.rdf.RdfFormats;
 import com.ebremer.lws.server.rdf.RdfIO;
 
@@ -53,19 +56,28 @@ public final class LwsResourceServlet extends HttpServlet {
     private final transient LinksetService linksets;
     // nullable: without it the storage URI answers only as the root container
     private final transient StorageDescriptionResponder storageDescription;
+    // nullable: without it a description address answers 404
+    private final transient DescriptionService descriptions;
 
     public LwsResourceServlet(ResourceService service, LwsConfiguration config, WacAclService aclService,
             LinksetService linksets) {
-        this(service, config, aclService, linksets, null);
+        this(service, config, aclService, linksets, null, null);
     }
 
     public LwsResourceServlet(ResourceService service, LwsConfiguration config, WacAclService aclService,
             LinksetService linksets, StorageDescriptionResponder storageDescription) {
+        this(service, config, aclService, linksets, storageDescription, null);
+    }
+
+    public LwsResourceServlet(ResourceService service, LwsConfiguration config, WacAclService aclService,
+            LinksetService linksets, StorageDescriptionResponder storageDescription,
+            DescriptionService descriptions) {
         this.service = service;
         this.config = config;
         this.aclService = aclService;
         this.linksets = linksets;
         this.storageDescription = storageDescription;
+        this.descriptions = descriptions;
     }
 
     @Override
@@ -79,6 +91,13 @@ public final class LwsResourceServlet extends HttpServlet {
             }
             if (Iris.isLinksetPath(path)) {
                 handleLinkset(req, resp, path, principal);
+                return;
+            }
+            // A resource stored under a *.desc name before the suffix was reserved keeps its address:
+            // until it is renamed or deleted it shadows the description of the resource its name
+            // extends, rather than becoming a resource no request can reach (finding H18's shape).
+            if (Iris.isDescriptionPath(path) && service.stat(path).isEmpty()) {
+                handleDescription(req, resp, path, principal);
                 return;
             }
             if (config.isSystemPath(path)) {
@@ -166,10 +185,11 @@ public final class LwsResourceServlet extends HttpServlet {
             RdfFormats.Entry fmt = RdfFormats.negotiate(req.getHeader("Accept"));
             LwsResource representation = meta.withEtag(Etags.qualify(meta.etag(), fmt.variantToken()));
             HttpSupport.setResourceHeaders(resp, representation, config);
-            addDeclaredTypeLinks(resp, meta.iri());
+            addLinkHeaders(req, resp, meta, rr.links());
             addAclLink(resp, meta.iri());
             resp.setHeader("Accept-Patch", HttpSupport.ACCEPT_PATCH);
             HttpSupport.vary(resp, "Accept");
+            applyLinkPreference(req, resp, meta);
             if (HttpSupport.preconditionFailed(req, meta)) {
                 throw LwsException.preconditionFailed("Precondition Failed");
             }
@@ -184,8 +204,9 @@ public final class LwsResourceServlet extends HttpServlet {
         // A non-RDF resource has exactly one representation — the bytes as stored — so its tag needs
         // no variant and its response does not vary on Accept.
         HttpSupport.setResourceHeaders(resp, meta, config);
-        addDeclaredTypeLinks(resp, meta.iri());
+        addLinkHeaders(req, resp, meta, rr.links());
         addAclLink(resp, meta.iri());
+        applyLinkPreference(req, resp, meta);
         if (HttpSupport.preconditionFailed(req, meta)) {
             throw LwsException.preconditionFailed("Precondition Failed");
         }
@@ -216,7 +237,7 @@ public final class LwsResourceServlet extends HttpServlet {
      */
     private void handleContainerRead(HttpServletRequest req, HttpServletResponse resp, LwsResource meta,
             ReadResult rr, boolean writeBody) throws IOException {
-        addDeclaredTypeLinks(resp, meta.iri());
+        addLinkHeaders(req, resp, meta, rr.links());
         addAclLink(resp, meta.iri());
         resp.setHeader("Accept-Post", HttpSupport.ACCEPT_POST);
         HttpSupport.vary(resp, "Accept");
@@ -250,6 +271,7 @@ public final class LwsResourceServlet extends HttpServlet {
         if (paginated) {
             addContainerPageLinks(resp, meta.iri(), page, pages);
         }
+        applyLinkPreference(req, resp, meta);
         if (HttpSupport.preconditionFailed(req, meta)) {
             throw LwsException.preconditionFailed("Precondition Failed");
         }
@@ -554,10 +576,16 @@ public final class LwsResourceServlet extends HttpServlet {
         requireWriteBeforeBody(req, path, principal, true);
         WriteRequest wr = new WriteRequest(req.getContentType(), readVerifiedBody(req),
                 HttpSupport.parseTypeHint(req), req.getHeader("Slug"));
+        // Checked before the resource is created, so a POST whose links cannot be its metadata is
+        // refused whole rather than creating a resource and then failing (lws10-core, Create
+        // Resource: "All metadata creation and linking MUST be atomic with the resource creation").
+        List<WebLink> initial = createLinks(req, path, wr.typeHint() == ResourceService.TypeHint.CONTAINER);
         LwsResource created = service.create(path, principal, wr);
         // A POST can declare the new resource's types too — the server chose its name, so this is
         // the first chance the client has to say what it is.
-        applyCreateLinks(req, Iris.toPath(config.baseUri(), created.iri()));
+        if (!initial.isEmpty()) {
+            linksets.mergeFromLinks(Iris.toPath(config.baseUri(), created.iri()), initial);
+        }
         HttpSupport.setResourceHeaders(resp, created, config);
         addAclLink(resp, created.iri());
         resp.setHeader("Location", created.iri());
@@ -572,13 +600,14 @@ public final class LwsResourceServlet extends HttpServlet {
         requireWriteBeforeBody(req, path, principal, false);
         requirePutPrecondition(req, path, principal, ifMatch, ifNoneMatch);
         checkIfUnmodifiedSince(req, path, principal);
+        List<WebLink> links = linksToSet(req, path);
         WriteRequest wr = new WriteRequest(req.getContentType(), readVerifiedBody(req),
                 HttpSupport.parseTypeHint(req), null);
         PutOutcome out = service.put(path, principal, wr, ifMatch, ifNoneMatch);
         HttpSupport.setResourceHeaders(resp, out.resource(), config);
         addAclLink(resp, out.resource().iri());
         resp.setHeader("Want-Content-Digest", DigestFields.WANT);
-        applySetLinkset(req, resp, path, false); // Prefer: set-linkset — replace linkset from Link headers
+        applySetLinkset(req, resp, path, links, false); // Prefer: set-linkset — replace linkset from Link headers
         if (out.created()) {
             resp.setHeader("Location", out.resource().iri());
             resp.setStatus(HttpServletResponse.SC_CREATED);
@@ -593,21 +622,43 @@ public final class LwsResourceServlet extends HttpServlet {
         requireWriteBeforeBody(req, path, principal, false);
         checkIfMatch(path, principal, ifMatch);
         checkIfUnmodifiedSince(req, path, principal);
+        List<WebLink> links = linksToSet(req, path);
         LwsResource updated = service.patch(path, principal, readVerifiedBody(req), req.getContentType(),
                 ifMatch);
         HttpSupport.setResourceHeaders(resp, updated, config);
         addAclLink(resp, updated.iri());
         resp.setHeader("Want-Content-Digest", DigestFields.WANT);
-        applySetLinkset(req, resp, path, true); // Prefer: set-linkset — partial linkset update from Link headers
+        applySetLinkset(req, resp, path, links, true); // Prefer: set-linkset — partial linkset update from Link headers
         resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
     /**
+     * The {@code Link} headers a {@code Prefer: set-linkset} write will apply to its resource's
+     * linkset, read and checked <em>before</em> the content is written, or {@code null} without the
+     * preference. lws10-core, Update Resource: with the preference "the server MUST interpret the
+     * provided {@code Link} headers as a replacement (for PUT) or partial update (for PATCH) to the
+     * linkset, in addition to applying the content changes", as "a single atomic operation". The two
+     * writes are still sequential here, so everything that could refuse the second — a malformed
+     * header ({@code 400}), a read-only link stated otherwise than it is ({@code 409}), a link that
+     * is not one ({@code 422}), more links than a resource may carry — refuses the request before the
+     * first.
+     */
+    private List<WebLink> linksToSet(HttpServletRequest req, String path) {
+        if (!prefersSetLinkset(req)) {
+            return null;
+        }
+        List<WebLink> links = WebLinks.parse(java.util.Collections.list(req.getHeaders("Link")),
+                Iris.toIri(config.baseUri(), path), true);
+        linksets.requireApplicable(path, links);
+        return links;
+    }
+
+    /**
      * Honour {@code Prefer: set-linkset} (RFC 7240, lws10-core update-resource): after the content
-     * write, apply the request's {@code Link} headers to the resource's linkset — a replacement on
-     * PUT, a partial update on PATCH. Off by default (the preference must be set explicitly), so a
-     * normal write never touches metadata. The content and metadata writes are sequential, not a
-     * single transaction; the linkset write is validated cheaply, so a partial outcome is unlikely.
+     * write, apply the request's {@code Link} headers, already checked by {@link #linksToSet}, to the
+     * resource's linkset — a replacement on PUT, a partial update on PATCH, anchors and target
+     * attributes included. Off by default (the preference must be set explicitly), so a normal write
+     * never touches metadata.
      *
      * <p><b>The metadata write is unconditional</b>, even though a direct {@code PUT} or
      * {@code PATCH} of {@code <resource>.meta} requires an {@code If-Match} (finding L28). It has to
@@ -616,12 +667,12 @@ public final class LwsResourceServlet extends HttpServlet {
      * client that needs its metadata write to be conditional makes it against the linkset resource,
      * where it is. The same applies to {@link #applyDeclaredTypes}.
      */
-    private void applySetLinkset(HttpServletRequest req, HttpServletResponse resp, String path, boolean merge) {
-        if (!prefersSetLinkset(req)) {
+    private void applySetLinkset(HttpServletRequest req, HttpServletResponse resp, String path,
+            List<WebLink> links, boolean merge) {
+        if (links == null) {
             applyDeclaredTypes(req, path);
             return;
         }
-        Map<String, List<String>> links = HttpSupport.parseLinks(req);
         if (merge) {
             linksets.mergeFromLinks(path, links);
         } else {
@@ -631,34 +682,37 @@ public final class LwsResourceServlet extends HttpServlet {
     }
 
     /**
-     * Record the Link headers a client sent with a POST as the new resource's user-managed metadata:
-     * "Clients MAY provide initial user-managed metadata for the new resource by including one or
-     * more Link headers in the POST request" (lws10-core 9.2).
+     * The Link headers a client sent with a POST that become the new resource's user-managed
+     * metadata: "Clients MAY provide initial user-managed metadata for the new resource by including
+     * one or more Link headers in the POST request" (lws10-core, Create Resource), anchors and target
+     * attributes included.
      *
-     * <p>Only {@code rel="type"} used to be kept, so a {@code describedby} sent as a header on create
-     * was dropped while the same link PATCHed into the linkset was kept and indexed, although
-     * lws10-index requires every relation source to be "treated identically" (Touchstone
+     * <p>Only {@code rel="type"} used to be kept, so a link sent as a header on create was dropped
+     * while the same link PATCHed into the linkset was kept and indexed, although lws10-index
+     * requires every relation source to be "treated identically" (Touchstone
      * type-search-relation-from-link-header).
      *
+     * <p>"Server-managed metadata ... MUST NOT be overridden by client-provided links", so the
+     * relations the server manages — {@code up}, the read-only links, those it sends on the
+     * resource's own responses ({@code acl}, a container's pagination links) — are dropped rather
+     * than refused, as are types a client may not declare; what is left is checked here, before the
+     * resource is created, so the create is never followed by a refused metadata write.
+     *
      * <p>A PUT or PATCH is different: it modifies content only, and folds metadata in only with
-     * {@code Prefer: set-linkset} (lws10-core 9.3), so it keeps to {@link #applyDeclaredTypes}.
-     * What a client may write is bounded twice. {@code LinksetService} drops the server-managed
-     * relations ({@code up}, {@code linkset}, the storage link) and refuses LWS-namespace and LDP
-     * types, so a client can describe its resource but cannot claim to be a container. And this
-     * drops the relations the server itself emits on the resource ({@code acl} and the paging links),
-     * which a client's copy would contradict.
+     * {@code Prefer: set-linkset} (lws10-core, Update Resource), so it keeps to
+     * {@link #applyDeclaredTypes}.
      */
-    private void applyCreateLinks(HttpServletRequest req, String path) {
-        Map<String, List<String>> links = new java.util.LinkedHashMap<>(HttpSupport.parseLinks(req));
-        links.keySet().removeAll(SERVER_EMITTED_RELATIONS);
-        links.values().removeIf(List::isEmpty);
+    private List<WebLink> createLinks(HttpServletRequest req, String containerPath, boolean container) {
+        List<WebLink> links = LinksetService.creatable(WebLinks.parse(
+                java.util.Collections.list(req.getHeaders("Link")), Iris.toIri(config.baseUri(), containerPath),
+                false), container);
         if (!links.isEmpty()) {
-            linksets.mergeFromLinks(path, links);
+            // Checked as the links of a resource in that container; which name it gets cannot change
+            // whether they may be its links.
+            linksets.requireApplicable(containerPath + "lws-new-resource" + (container ? "/" : ""), links);
         }
+        return links;
     }
-
-    /** Relations this servlet writes on a resource's own responses; a client's header cannot set them. */
-    private static final Set<String> SERVER_EMITTED_RELATIONS = Set.of("acl", "first", "prev", "next", "last");
 
     /**
      * Record any {@code Link: rel="type"} the client sent with a PUT or PATCH as a declared type of
@@ -667,16 +721,19 @@ public final class LwsResourceServlet extends HttpServlet {
      * <p>Not gated on {@code Prefer: set-linkset}. That preference is how a client replaces or merges
      * its <em>whole</em> metadata document from headers, and demanding it here would mean a
      * conformant {@code Link: rel="type"} was ignored unless the client also asked for something
-     * else. Only the type relation is applied, and only the IRIs {@code LinksetService} accepts.
-     * When the preference <em>is</em> set, the general path above already carries the types and
-     * this does not run a second write.
+     * else. Only the type relation of the resource itself is applied, and only the IRIs
+     * {@code LinksetService} accepts — an interaction model such as {@code ldp:Resource} is a hint
+     * about the write, not a declared type, and leaves the declared types alone.
      */
     private void applyDeclaredTypes(HttpServletRequest req, String path) {
-        List<String> declared = HttpSupport.parseLinks(req).get("type");
-        if (declared == null || declared.isEmpty()) {
-            return;
+        List<WebLink> declared = WebLinks.parse(java.util.Collections.list(req.getHeaders("Link")),
+                Iris.toIri(config.baseUri(), path), false).stream()
+                .filter(l -> l.anchor() == null && l.rel().equals("type") && LinksetService.isDeclarableType(l.href()))
+                .map(l -> WebLink.of("type", l.href()))
+                .toList();
+        if (!declared.isEmpty()) {
+            linksets.mergeFromLinks(path, declared);
         }
-        linksets.mergeFromLinks(path, Map.of("type", declared));
     }
 
     private static boolean prefersSetLinkset(HttpServletRequest req) {
@@ -944,6 +1001,118 @@ public final class LwsResourceServlet extends HttpServlet {
         resp.getOutputStream().write(body);
     }
 
+    // ----- Auxiliary description resources: <resource>.desc, RDF (text/turtle unless negotiated) -----
+
+    private static final String ALLOW_DESCRIPTION = "GET, HEAD, PUT, PATCH, OPTIONS";
+
+    /**
+     * Serve a resource's auxiliary description resource (lws10-core, Metadata, since the Working
+     * Draft of 14 December 2026): the RDF a client attaches to a container or data resource, named by
+     * its linkset's {@code rel="describedby"}. It is RDF like any RDF source here — {@code text/turtle}
+     * unless another serialization is negotiated, each with its own entity-tag; replaced by
+     * {@code PUT} of any RDF media type; patched with SPARQL Update — but it is an auxiliary resource:
+     * it exists exactly while its resource does, so it has no {@code DELETE} of its own
+     * ("is only deleted when the primary resource is deleted"), and no {@code POST}.
+     *
+     * <p>Gated exactly as the linkset is ({@link #requireResourceAccess}): read and written by whoever
+     * may read and write its resource, with the same masking, so {@code /x.desc} answers precisely
+     * what {@code /x} would and is no existence oracle beside it. Writes are conditional, as every
+     * write of a resource that already exists is here (divergence 3): a description always exists,
+     * so a write without {@code If-Match} is {@code 428}. The previous address of a moved resource's
+     * description redirects like the resource's own.
+     */
+    private void handleDescription(HttpServletRequest req, HttpServletResponse resp, String path,
+            LwsPrincipal principal) throws IOException {
+        String targetPath = Iris.descriptionTargetPath(path);
+        if (descriptions == null || config.isSystemPath(targetPath)) {
+            throw LwsException.notFound(path);
+        }
+        String targetIri = Iris.toIri(config.baseUri(), targetPath);
+        switch (req.getMethod()) {
+            case "GET", "HEAD" -> {
+                if (service.stat(targetPath).isEmpty()
+                        && redirectIfMoved(req, resp, targetIri, AclMode.READ, Iris::description)) {
+                    return;
+                }
+                requireResourceAccess(principal, targetPath, targetIri, false);
+                // One read for the body and the tag, for the reason recorded on DescriptionService.read.
+                DescriptionService.Snapshot description = descriptions.read(targetPath);
+                RdfFormats.Entry fmt = RdfFormats.negotiate(req.getHeader("Accept"));
+                String etag = Etags.qualify(description.etag(), fmt.variantToken());
+                // An auxiliary Storage Resource links to its storage, and to the resource it describes.
+                HttpSupport.addStorageLink(resp, config);
+                resp.addHeader("Link", "<" + description.primaryIri() + ">; rel=\"describes\"");
+                resp.setHeader("Allow", ALLOW_DESCRIPTION);
+                resp.setHeader("Accept-Patch", HttpSupport.ACCEPT_PATCH);
+                HttpSupport.vary(resp, "Accept");
+                resp.setHeader("ETag", "\"" + etag + "\"");
+                if (HttpSupport.ifNoneMatchMatches(req, etag)) {
+                    resp.setStatus(HttpServletResponse.SC_NOT_MODIFIED);
+                    return;
+                }
+                writeRdf(resp, description.model(), fmt, req, req.getMethod().equals("GET"));
+            }
+            case "PUT" -> {
+                requireResourceAccess(principal, targetPath, targetIri, true);
+                Lang lang = RdfFormats.langForContentType(req.getContentType())
+                        .orElseThrow(() -> LwsException.unsupportedMediaType(
+                                "A description is RDF: expected " + RdfFormats.TURTLE
+                                        + " or another RDF media type"));
+                IfMatch ifMatch = enforceDescriptionPrecondition(req, targetPath);
+                // Relative IRIs resolve against the description's own address, as they would in any
+                // document fetched from there: <> is the description, the resource is <name> or its IRI.
+                Model description = RdfIO.parse(readVerifiedBody(req), lang, Iris.toIri(config.baseUri(), path));
+                answerDescriptionWrite(resp, descriptions.put(targetPath, description, ifMatch));
+            }
+            case "PATCH" -> {
+                requireResourceAccess(principal, targetPath, targetIri, true);
+                String patchType = RdfFormats.stripParameters(
+                        req.getContentType() == null ? "" : req.getContentType());
+                if (!patchType.equals(HttpSupport.ACCEPT_PATCH)) {
+                    throw LwsException.unsupportedMediaType("Expected " + HttpSupport.ACCEPT_PATCH);
+                }
+                IfMatch ifMatch = enforceDescriptionPrecondition(req, targetPath);
+                // Checked, and LOAD/SERVICE and named graphs refused, before any transaction opens.
+                org.apache.jena.update.UpdateRequest update = com.ebremer.lws.server.core.SparqlUpdateGuard.check(
+                        new String(readVerifiedBody(req), StandardCharsets.UTF_8), config.sparqlUpdateAllowedHosts());
+                answerDescriptionWrite(resp, descriptions.patch(targetPath, update, ifMatch));
+            }
+            case "OPTIONS" -> {
+                resp.setHeader("Allow", ALLOW_DESCRIPTION);
+                resp.setHeader("Accept-Patch", HttpSupport.ACCEPT_PATCH);
+                resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            }
+            default -> {
+                resp.setHeader("Allow", ALLOW_DESCRIPTION);
+                sendProblem(resp, 405, "Method not allowed: " + req.getMethod()
+                        + (req.getMethod().equals("DELETE")
+                                ? " (a description is deleted only with the resource it describes)" : ""));
+            }
+        }
+    }
+
+    /** A written description: {@code 204} and the tag naming the version just stored. */
+    private static void answerDescriptionWrite(HttpServletResponse resp, String etag) {
+        resp.setHeader("ETag", "\"" + etag + "\"");
+        resp.setStatus(HttpServletResponse.SC_NO_CONTENT);
+    }
+
+    /**
+     * A description write must name the version it replaces: no {@code If-Match} is {@code 428}, a
+     * stale one {@code 412}. Advisory here, before the body is read; the comparison that counts is
+     * made again inside the write transaction.
+     */
+    private IfMatch enforceDescriptionPrecondition(HttpServletRequest req, String targetPath) {
+        IfMatch ifMatch = HttpSupport.ifMatch(req);
+        if (!ifMatch.isPresent()) {
+            throw LwsException.preconditionRequired("If-Match is required to modify a description");
+        }
+        if (!ifMatch.namesState(descriptions.etag(targetPath))) {
+            throw LwsException.preconditionFailed("Precondition Failed");
+        }
+        return ifMatch;
+    }
+
     /**
      * Answer a {@code GET} or {@code HEAD} of a previous identifier of a moved resource with
      * {@code 301 Moved Permanently}, if the caller may be told where it went.
@@ -1035,18 +1204,102 @@ public final class LwsResourceServlet extends HttpServlet {
     // ----- Web Access Control: ACL resources (governed by acl:Control on the target) -----
 
     /**
-     * Advertise the types a resource's metadata declares as {@code Link: rel="type"}, after the
-     * structural ones. lws10-core has every Storage Resource carry its types in link headers — that
-     * is what an access grant's {@code type} constraint and the type index read — and a declared
-     * type is otherwise visible only to a client that fetches the linkset.
+     * Send the links a resource's linkset adds to the server-managed ones as {@code Link} headers: its
+     * declared types, its user-defined links and the links of other anchors, read with the resource
+     * in one transaction ({@link ReadResult#links}). lws10-core, Read Resource, since the Working
+     * Draft of 14 December 2026: "All responses MUST include all the links described in the
+     * associated linkset resource, as HTTP {@code Link} headers" — before it only the declared types
+     * were sent, from a read of their own.
+     *
+     * <p>A link about the resource itself goes without an {@code anchor} parameter, which the draft
+     * allows, unless the request URI is not the resource's own — a container page {@code ?page=2} —
+     * where RFC 8288 section 3.2 would make the page the link's context. What a linkset may add is
+     * bounded when it is written ({@code lws.linkset.max-link-header-bytes}); a linkset stored before
+     * that bound existed, and over it, is sent as far as the bound and the rest left out, with a
+     * warning, rather than failing every read of its resource.
      */
-    private void addDeclaredTypeLinks(HttpServletResponse resp, String iri) {
-        if (linksets == null) {
+    private void addLinkHeaders(HttpServletRequest req, HttpServletResponse resp, LwsResource meta,
+            List<WebLink> links) {
+        String context = req.getQueryString() == null ? meta.iri() : meta.iri() + "?" + req.getQueryString();
+        long budget = config.linksetMaxLinkHeaderBytes();
+        long spent = 0;
+        for (WebLink link : links) {
+            WebLink anchored = link.anchor() != null ? link
+                    : new WebLink(meta.iri(), link.rel(), link.href(), link.attributes());
+            String measured = WebLinks.format(anchored, meta.iri());
+            String value = WebLinks.format(anchored, context);
+            if (measured == null || value == null) {
+                continue;
+            }
+            spent += WebLinks.headerCost(measured);
+            if (spent > budget) {
+                warnOverBudget(meta.iri(), budget);
+                return;
+            }
+            resp.addHeader("Link", value);
+        }
+    }
+
+    /** Resources already warned about by {@link #warnOverBudget}, so a busy one does not flood the log. */
+    private final transient Set<String> warnedOverBudget = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private void warnOverBudget(String iri, long budget) {
+        if (warnedOverBudget.size() < 1000 && warnedOverBudget.add(iri)) {
+            log.warn("The linkset of {} holds more links than {} bytes of Link headers "
+                    + "(lws.linkset.max-link-header-bytes); only those that fit are sent. Write its "
+                    + "linkset again, smaller, or raise the bound.", iri, budget);
+        }
+    }
+
+    /**
+     * Relations a {@code GET} or {@code HEAD} of a resource sends whatever its {@code Prefer} says:
+     * lws10-core, Read Resource, "In all cases, the server MUST include ... {@code Link} headers with
+     * {@code rel="linkset"}, {@code rel="up"}, and {@code rel="type"}", and Discovery's storage link
+     * on every such response.
+     */
+    private static final Set<String> ALWAYS_SENT = Set.of("linkset", "up", "type", HttpSupport.REL_STORAGE);
+
+    /** Pagination relations, which a container page always sends: they say where its other pages are. */
+    private static final Set<String> PAGE_RELATIONS = Set.of("first", "prev", "next", "last");
+
+    /**
+     * Honour the LWS PreferLinkRelations preference on a resource read: {@code Prefer: include="..."}
+     * sends only the listed relations, {@code omit="..."} all but them (this server's wire syntax,
+     * divergence 7, as on a linkset read), and {@code Preference-Applied} says which was applied. The
+     * draft moved the sentence that allows it into Read Resource on 14 December 2026: "Clients MAY use
+     * the Prefer header ... to include or omit specific relations", which used to be honoured on a
+     * linkset read only. The relations the draft requires in every response, and a container page's
+     * pagination links, are sent regardless. The response varies by {@code Prefer} either way.
+     */
+    private void applyLinkPreference(HttpServletRequest req, HttpServletResponse resp, LwsResource meta) {
+        HttpSupport.vary(resp, "Prefer");
+        Set<String> include = preferenceList(req, "include");
+        Set<String> omit = include == null ? preferenceList(req, "omit") : null;
+        if (include == null && omit == null) {
             return;
         }
-        for (String type : linksets.declaredTypes(iri)) {
-            resp.addHeader("Link", "<" + type + ">; rel=\"type\"");
+        List<String> sent = new java.util.ArrayList<>(resp.getHeaders("Link"));
+        resp.setHeader("Link", null);
+        for (String value : sent) {
+            List<WebLink> parsed = WebLinks.parse(List.of(value), meta.iri(), false);
+            String rel = parsed.isEmpty() ? null : parsed.get(0).rel();
+            boolean keep = rel == null || containsIgnoreCase(ALWAYS_SENT, rel)
+                    || (meta.isContainer() && containsIgnoreCase(PAGE_RELATIONS, rel))
+                    || (include != null ? containsIgnoreCase(include, rel) : !containsIgnoreCase(omit, rel));
+            if (keep) {
+                resp.addHeader("Link", value);
+            }
         }
+        resp.setHeader("Preference-Applied", include != null ? "include" : "omit");
+    }
+
+    private static boolean containsIgnoreCase(Set<String> relations, String rel) {
+        for (String r : relations) {
+            if (r.equalsIgnoreCase(rel)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void addAclLink(HttpServletResponse resp, String iri) {

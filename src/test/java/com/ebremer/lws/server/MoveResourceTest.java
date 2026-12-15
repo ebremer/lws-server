@@ -180,8 +180,15 @@ class MoveResourceTest {
         container("/mc/src/proj/");
         assertEquals(201, send("PUT", "/mc/src/proj/data.ttl", "<#it> <http://schema.org/name> \"d\" .",
                 ownerToken, "Content-Type", "text/turtle").statusCode());
-        assertEquals(204, patchLinkset("/mc/src/proj/data.ttl", "[{\"op\":\"add\",\"path\":\"/linkset/0/describedby\","
+        assertEquals(204, patchLinkset("/mc/src/proj/data.ttl", "[{\"op\":\"add\",\"path\":\"/linkset/0/profile\","
                 + "\"value\":[{\"href\":\"https://shapes.example/S\"}]}]").statusCode());
+        // And its description (lws10-core, Metadata, since 14 December 2026), an auxiliary resource
+        // bound to it, which "remain[s] bound to it after the move" and is "unaffected by the move".
+        String descriptionTag = send("GET", "/mc/src/proj/data.ttl.desc", null, ownerToken)
+                .headers().firstValue("ETag").orElseThrow();
+        assertEquals(204, send("PUT", "/mc/src/proj/data.ttl.desc",
+                "<data.ttl> <http://purl.org/dc/terms/title> \"Project data\" .", ownerToken,
+                "Content-Type", "text/turtle", "If-Match", descriptionTag).statusCode());
         // Bob may read the project, and only because of the project's own ACL.
         assertEquals(201, putAcl("/mc/src/proj/", aclDefault(ownerWebId, "Read", "Write", "Control")
                 + aclDefault(bobWebId, "Read")).statusCode());
@@ -197,6 +204,14 @@ class MoveResourceTest {
         assertEquals(List.of(baseUrl + "/mc/dst/proj/data.ttl"), ids("/mc/dst/proj/"));
         assertTrue(send("GET", "/mc/dst/proj/data.ttl.meta", null, ownerToken).body()
                 .contains("https://shapes.example/S"), "a member's metadata moved with it");
+        String description = send("GET", "/mc/dst/proj/data.ttl.desc", null, ownerToken,
+                "Accept", "application/n-triples").body();
+        assertTrue(description.contains("<" + baseUrl + "/mc/src/proj/data.ttl> <http://purl.org/dc/terms/title>"),
+                "the description moved with it, unchanged: " + description);
+        assertEquals(200, send("GET", "/mc/dst/proj/data.ttl.desc", null, bobToken).statusCode(),
+                "readable by whoever may read the resource");
+        assertRedirect(send("GET", "/mc/src/proj/data.ttl.desc", null, bobToken),
+                baseUrl + "/mc/dst/proj/data.ttl.desc");
         // The ACL moved with the container and names it where it is now, so it still grants.
         assertEquals(200, send("GET", "/mc/dst/proj/data.ttl", null, bobToken).statusCode());
         String acl = send("GET", "/mc/dst/proj/.acl", null, ownerToken, "Accept", "text/turtle").body();
