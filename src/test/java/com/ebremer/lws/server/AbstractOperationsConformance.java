@@ -407,9 +407,16 @@ abstract class AbstractOperationsConformance {
             JsonObject s = v.asJsonObject();
             if (s.getString("type").equals("StorageRoot") && s.getString("serviceEndpoint").equals(baseUrl + "/")) {
                 hasRoot = true;
+                // The version of the core this storage implements, which the service MUST name
+                // (Specification Versions, w3c/lws-protocol#317 of 18 December 2026).
+                assertTrue(s.containsKey("conformsTo") && s.getJsonArray("conformsTo").getValuesAs(
+                        jakarta.json.JsonString::getString).contains("https://www.w3.org/TR/lws10-core/"), s.toString());
             }
             if (s.getString("type").equals("NotificationService")) {
                 hasNotification = true;
+                assertTrue(s.containsKey("conformsTo") && s.getJsonArray("conformsTo").getValuesAs(
+                        jakarta.json.JsonString::getString)
+                        .contains("https://www.w3.org/TR/lws10-notifications-webhook/"), s.toString());
             }
         }
         assertTrue(hasRoot, "the service array MUST contain a StorageRoot service: " + r.body());

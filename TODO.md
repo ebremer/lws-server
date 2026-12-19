@@ -170,10 +170,18 @@ changed upstream since the previous baseline, and the deliberate divergences; th
     through a grant alone now belongs to its container's owner (`Authorizer.allowsUnaided`).
   `mvn -B test` → **740 tests, 0
   failures** (1 skipped, as before); every new or changed assertion fails against `29dbb59`. COMPLIANCE.md's "Re-review of 15 December 2026" has the account.
-- [ ] **D-22 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log c7e94f0..` and the merged
-  pull requests since. Watch #338 (terminology for Storage Resources), #317 (`conformsTo` for supported
-  specification versions), #305 (tokens for same-origin storage services) and #260 (index service types in
-  the LWS context). Consider `ExposedMetadata` (#323, optional). Drop the earlier drafts' media types
+- [x] **D-22 · The drafts of 18 December 2026** (`e72696c`: core `WD-lws10-core-20261218`; the authentication
+  suites' Working Drafts unchanged). One normative change, **#317**, and it needed code: the services of the
+  storage description name the specification versions they implement in `conformsTo` — `StorageRoot` the
+  core's, which is REQUIRED, the others the webhook suite's, `lws10-index`'s, the access profiles' and SPARQL 1.1
+  Protocol's. `lws#AccessProfile` is named only while `lws.access.accept-earlier-profile` is on. The bundled
+  LWS context is the build of 18 December (sha256 `03eb827b…`: `conformsTo` values are IRIs).
+  `mvn -B test` → **744 tests, 0 failures** (1 skipped, as before); the six new or changed tests fail against
+  `87aca07`. COMPLIANCE.md's "Re-review of 18 December 2026" has the account.
+- [ ] **D-23 · Next re-check.** Fresh clone of `w3c/lws-protocol`, then `git log e72696c..` and the merged
+  pull requests since. Watch #338 (terminology for Storage Resources), #260 (index service types in
+  the LWS context) and whether `lws10-index` defines its own `conformsTo` identifier. Run Touchstone, whose
+  master follows the drafts of 15 December (its D-0130). Consider `ExposedMetadata` (#323, optional). Drop the earlier drafts' media types
   (divergence 14) and policy form (divergence 17) once the clients have moved. Turn
   `lws.oauth.legacy-challenge` off by default once protected resource metadata is no longer at risk.
 ---

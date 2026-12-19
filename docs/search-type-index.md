@@ -10,7 +10,8 @@ nav_order: 10
 {:toc}
 
 The [storage description](http-api.md#discovery--the-storage-description) advertises a
-`TypeIndexService` and a `TypeSearchService`, each with a `serviceEndpoint`. Both answer
+`TypeIndexService` and a `TypeSearchService`, each with a `serviceEndpoint` and `conformsTo`
+`https://www.w3.org/TR/lws10-index/`. Both answer
 JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`), are paginated (`?page=N` with `first`/`prev`/`next`/`last` `Link` relations),
 and are **authorization-filtered for the requesting client** — a type or resource the client cannot
 read never appears, and `totalItems` counts only that view, so a client cannot discover that a private

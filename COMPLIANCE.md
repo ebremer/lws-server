@@ -1,19 +1,23 @@
 # LWS Protocol Compliance: lws-server
 
-**Date:** 2026-09-22; **last re-reviewed 2026-12-15** against the specifications as they stood on
-**15 December 2026** (`w3c/lws-protocol` @ [`c7e94f0`](https://github.com/w3c/lws-protocol/commit/c7e94f0)):
-the core Working Draft W3C published that day (`WD-lws10-core-20261215`), the OpenID Connect suite's Working
+**Date:** 2026-09-22; **last re-reviewed 2026-12-19** against the specifications as they stood on
+**18 December 2026** (`w3c/lws-protocol` @ [`e72696c`](https://github.com/w3c/lws-protocol/commit/e72696c)):
+the core Working Draft W3C published that day (`WD-lws10-core-20261218`), the OpenID Connect suite's Working
 Draft of 3 December, the SAML and self-signed CID suites' of 16 November, and the editor's drafts of the LWS
-OAuth Profile, the two access specifications, the vocabulary, the index services and the webhook suite. Two
-normative changes since 14 December, both needing code: #325, the LWS OAuth Profile without its dependency on
-core, has every `401` challenge carry `realm` (the protection space, the access token's audience) and the token
+OAuth Profile, the two access specifications, the vocabulary, the index services and the webhook suite. One
+normative change since 15 December, needing code: #317 has the services of a storage description name the
+versions of the specifications they implement in `conformsTo`, REQUIRED on `StorageRoot`. See
+[Re-review of 18 December 2026](#re-review-of-18-december-2026). The review before it found two, both needing
+code: #325, the LWS OAuth Profile without its dependency on core, has every `401` challenge carry `realm` (the protection space, the access token's audience) and the token
 request name the URL requested as its `resource`, which the authorization server maps to its realm; #324 makes
 the access profile a valid ODRL profile — each policy an ODRL `Request` or `Agreement` with `permission`s, a
 single target covering one resource only, asset collections with `format`/`type` refinements, a context of its
-own. See [Re-review of 15 December 2026](#re-review-of-15-december-2026); the day before,
+own. See [Re-review of 15 December 2026](#re-review-of-15-december-2026); the day before that,
 [14 December](#re-review-of-14-december-2026) (#323, resource metadata).
-**Specification baseline:** the LWS drafts of **15 December 2026** — `w3c/lws-protocol` @
-[`c7e94f0`](https://github.com/w3c/lws-protocol/commit/c7e94f0). Before it, the drafts of 14 December 2026
+**Specification baseline:** the LWS drafts of **18 December 2026** — `w3c/lws-protocol` @
+[`e72696c`](https://github.com/w3c/lws-protocol/commit/e72696c). Before it, the drafts of 15 December 2026
+(`c7e94f0`, #325 and #324: the OAuth Profile's realm, the access profile as an ODRL profile; see
+[Re-review of 15 December 2026](#re-review-of-15-december-2026)), of 14 December 2026
 (`dee55cc`, #323: the core's Metadata section; see [Re-review of 14 December 2026](#re-review-of-14-december-2026)),
 of 3 December 2026
 (`c301ba4`, #315, #312 and #310: the client in an ID token's `aud`, `https` subject identifiers, access
@@ -35,10 +39,11 @@ history.
 
 ## Short answer
 
-`lws-server` implements the **LWS 1.0 drafts of 15 December 2026**: LWS Core and the LWS OAuth
+`lws-server` implements the **LWS 1.0 drafts of 18 December 2026**: LWS Core and the LWS OAuth
 Profile — including the OAuth 2.0 authorization baseline with RFC 9728 discovery and the realm a token is
 for, the controlled-identifier
-storage description (`application/cid`), JSON-LD in the LWS profile with each member's representations,
+storage description (`application/cid`), whose services name the specification versions they implement,
+JSON-LD in the LWS profile with each member's representations,
 resource metadata as the core now organises it (linksets with read-only server links and links anchored
 anywhere, sent whole as `Link` headers, and an auxiliary description resource per resource), moving
 resources between containers and the notification data model —, LWS Access Requests and Grants
@@ -54,19 +59,62 @@ URL, and the Core Editor's Draft still carries editorial scaffolding. Conformanc
 
 ## Specification status
 
-| Specification | Status at the baseline | Latest on w3.org/TR, 15 Dec 2026 | This server |
+| Specification | Status at the baseline | Latest on w3.org/TR, 18 Dec 2026 | This server |
 |---|---|---|---|
-| [lws10-core](https://w3c.github.io/lws-protocol/lws10-core/) | Editor's Draft, 15 Dec 2026 | Working Draft **15 Dec 2026** — the baseline text (#325: a server conforms as the OAuth Profile's *resource server*; #323 the day before: the Metadata section) | Implemented; see below; the optional `ExposedMetadata` feature is not |
+| [lws10-core](https://w3c.github.io/lws-protocol/lws10-core/) | Editor's Draft, 18 Dec 2026 | Working Draft **18 Dec 2026** — the baseline text (#317: Specification Versions, `conformsTo`; #325 on 15 December: a server conforms as the OAuth Profile's *resource server*; #323 on 14 December: the Metadata section) | Implemented; see below; the optional `ExposedMetadata` feature is not |
 | [lws10-oauth](https://w3c.github.io/lws-protocol/lws10-oauth/) | Editor's draft (#299, 23 Nov 2026; #312, 3 Dec; #325, 15 Dec 2026: no dependency on core — `realm` in every challenge, the requested URL as the token request's `resource`, mapped to its realm) | not published (editor's draft only) | Implemented; see [Authentication](#authentication) and [Authorization](#authorization) |
 | [lws10-access](https://w3c.github.io/lws-protocol/lws10-access/) | Editor's draft (#310, 3 Dec 2026; #324, 15 Dec 2026: examples in the new profile, `conformsTo` the profile's URL, an access profile MAY define its own context) | not published (editor's draft only) | Implemented; see [Access requests and grants](#access-requests-and-grants) |
 | [lws10-odrl-profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/) | Editor's draft (#310, 3 Dec 2026; #324, 15 Dec 2026: a valid ODRL profile, `https://www.w3.org/TR/lws10-odrl-profile/`, with its own context) | not published (editor's draft only) | Implemented; the earlier `AccessPolicy` form still accepted (divergence 17) |
-| [lws10-vocab](https://w3c.github.io/lws-protocol/lws10-vocab/) | Draft (14 Dec 2026, #323: `ExposedMetadata`; 15 Dec 2026, #324: `AccessProfile`, `AccessPolicy` and the ODRL properties removed, `create` and `client` defined by the ODRL profile) | Group Note Draft 14 Jul 2026 (predates `StorageResource` and the move terms) | Terms used as defined; the context the Working Group builds from it is bundled (divergence 9) |
+| [lws10-vocab](https://w3c.github.io/lws-protocol/lws10-vocab/) | Draft (18 Dec 2026, #317: `conformsTo` values are IRIs; 14 Dec 2026, #323: `ExposedMetadata`; 15 Dec 2026, #324: `AccessProfile`, `AccessPolicy` and the ODRL properties removed, `create` and `client` defined by the ODRL profile) | Group Note Draft 14 Jul 2026 (predates `StorageResource` and the move terms) | Terms used as defined; the context the Working Group builds from it is bundled (divergence 9) |
 | [lws10-index](https://w3c.github.io/lws-protocol/lws10-index/) (was `lws10-searchindex`) | Draft, renamed 21 Sep 2026 | not published (editor's draft only) | Implemented, `QUERY` search |
-| [lws10-notifications-webhook](https://w3c.github.io/lws-protocol/lws10-notifications-webhook/) | Draft (split from `lws10-notifications`, 24 Jul 2026) | not published (editor's draft only) | Implemented |
+| [lws10-notifications-webhook](https://w3c.github.io/lws-protocol/lws10-notifications-webhook/) | Draft (split from `lws10-notifications`, 24 Jul 2026; #317, 18 Dec 2026: its identifier, `https://www.w3.org/TR/lws10-notifications-webhook/`) | not published (editor's draft only) | Implemented |
 | [lws10-authn-openid](https://w3c.github.io/lws-protocol/lws10-authn-openid/) | Draft | Working Draft **3 Dec 2026** (#315: the ID token's `aud` MUST include the client identifier) | Implemented, at the token endpoint and directly |
 | [lws10-authn-saml](https://w3c.github.io/lws-protocol/lws10-authn-saml/) | Draft | Working Draft **16 Nov 2026** (wording and the example's XML only since 3 Aug) | Implemented when an IdP certificate is configured |
 | [lws10-authn-ssi-cid](https://w3c.github.io/lws-protocol/lws10-authn-ssi-cid/) | Draft; DID subjects since 21 Sep 2026 | Working Draft **16 Nov 2026** (wording only since 21 Sep) | Implemented, with `did:key` and `did:web` subjects |
 | [lws10-authn-ssi-did-key](https://w3c.github.io/lws-protocol/lws10-authn-ssi-did-key/) | **Discontinued** 18 Sep 2026 | Working Draft 3 Aug 2026; published as a **Discontinued Draft on 29 Sep 2026** | Credentials without a `kid` still accepted, deprecated; not advertised |
+
+## Re-review of 18 December 2026
+
+Re-checked on 2026-12-19 against `w3c/lws-protocol` `main` at `e72696c`, as it stood at the end of 18 December
+2026 (nothing has been merged since): the core Working Draft W3C published that day
+(`WD-lws10-core-20261218`) and the editor's drafts. One commit since `c7e94f0`, normative and needing code. The
+authentication suites' Working Drafts are unchanged, and protected resource metadata is still at risk, so
+`as_uri` stays in the challenge (`lws.oauth.legacy-challenge`).
+
+#317 adds a section to the core's Discovery, **Specification Versions**:
+
+| Requirement (lws10-core: Discovery, Notifications; lws10-notifications-webhook) | Before | Now |
+|---|---|---|
+| `conformsTo` is REQUIRED on the `StorageRoot` service and MUST contain `https://www.w3.org/TR/lws10-core/`, "identifying this version of this specification" | `StorageRoot` had none | **Code.** `"conformsTo": ["https://www.w3.org/TR/lws10-core/"]` |
+| A `NotificationService` SHOULD list the URI of each notification suite it implements; the webhook suite defines its own, `https://www.w3.org/TR/lws10-notifications-webhook/` | None | **Code.** Listed |
+| `conformsTo` is RECOMMENDED on every other service, "identifying the specifications that define it" | The two access services only | **Code.** `TypeIndexService` and `TypeSearchService` list `https://www.w3.org/TR/lws10-index/`, and the SPARQL service, when enabled, `https://www.w3.org/TR/sparql11-protocol/`. `lws10-index` defines no identifier yet; this is the one the core's rule gives it ("a specification published by the W3C is identified by the URI of its latest version"), from its short name, as for the webhook suite, which is not published on w3.org/TR either |
+| The access services' `conformsTo` lists the access profiles supported at the endpoint (`lws10-access`, unchanged but for its example) | The ODRL profile's URL, then `lws#AccessProfile` for the earlier form | The same, but `lws#AccessProfile` **only while that form is accepted**: with `lws.access.accept-earlier-profile=false` a policy of that form is refused, and the services had still named it. `lws10-access` itself is not listed, as that specification gives the value another meaning |
+| A service or capability that implements more than one version and has a `conformsTo` MUST list each | — | One version of each specification is implemented, but for the two forms of access policy, above |
+| `conformsTo` is OPTIONAL on a capability; one without it follows the specification that defines its type, for the core's own the version on `StorageRoot` | None | None, unchanged: `MoveResource` is the core's. The type-only capabilities that name specifications by their editor's drafts' URLs are this server's own, older than `conformsTo`; they stay for the clients that read them, and others MUST ignore them |
+| The vocabulary gives `conformsTo` an IRI range, so the JSON-LD context reads its values as IRIs; it read them as strings | The RDF renderings of the description already had IRIs, which the context contradicted | **The bundled context is the build of 18 December** (sha256 `03eb827b…`; nothing else in it changed), and a test compares the two readings (divergence 9) |
+| Clients MUST process the values as URIs, and ignore URIs and types they do not recognize | — | Not applicable: this server reads no storage description |
+
+The description's `ETag` is a digest of its content, so clients that cached it fetch the new one once.
+
+744 unit and integration tests, 0 failures, 1 skipped (`mvn -B test`; 740 on 15 December). Run against the code
+of 15 December (`87aca07`), six tests fail: the four new ones of `StorageDescriptionServiceTest` (the core's URI
+on `StorageRoot`, one or more URIs on every service, the earlier access profile named only while it is accepted,
+and the same IRIs through the JSON-LD context as in the RDF rendering), the context's digest in
+`JsonLdContextPolicyTest`, and `storageDescriptionIsACidDocumentAtTheStorageUri` over HTTP. With the new service
+and the old context, the comparison of IRIs and the digest still fail.
+
+**Touchstone** was not run. Its master follows the drafts of 15 December (its D-0130), with no test for #317 yet.
+
+**Open upstream pull requests** that would change what a storage server does (listed on 19 December; #305,
+access tokens for services on the same origin, was closed after #325 made it moot):
+
+| PR | Proposes | This server today |
+|---|---|---|
+| #338 | Terminology for Storage Resources and related concepts | Read: wording only, nothing to change |
+| #260 | The index services' types in the LWS JSON-LD context | Would take a new copy of the context. Until then the context reads `TypeIndexService` and `TypeSearchService` as relative IRIs; the RDF renderings have the LWS terms |
+| #284 | An HTTP Streaming notification suite | Not implemented |
+| #113 | Auxiliary resources and a manifest | Not implemented; #323 defines the description resource instead |
+| #96 | A Web-based controlled identifier profile for identifying agents | Not reviewed |
 
 ## Re-review of 15 December 2026
 
@@ -182,7 +230,7 @@ that, as the core now requires, refuses one.
 |---|---|---|
 | #338 | Terminology for Storage Resources and related concepts | Not reviewed |
 | #324 | The access profile as a valid ODRL profile (entry types, the profile IRI, container targets, a context of its own) | Would need code, as recorded on 7 December |
-| #317 | Advertise the specification versions a server supports with `conformsTo` | Only `AccessGrantService` names a profile in `conformsTo` |
+| #317 | Advertise the specification versions a server supports with `conformsTo` | Merged 18 December; see [Re-review of 18 December 2026](#re-review-of-18-december-2026) |
 | #305 | Access tokens for storage services on the same origin | Tokens are for this storage only (divergence 10) |
 | #260 | The index services' types in the LWS JSON-LD context | Would take a new copy of the context |
 | #284 | An HTTP Streaming notification suite | Not implemented |
@@ -467,6 +515,7 @@ what the server does about it now.
 | #323 (14 Dec) — Metadata | An auxiliary description resource per resource (`text/turtle`); read-only `linkset`, `describedby` and storage links whose modification MUST be refused; user-defined links with any anchor; every linkset link a `Link` header of its resource; optional `ExposedMetadata` | **Implemented**, but for the optional `ExposedMetadata`; see [Re-review of 14 December 2026](#re-review-of-14-december-2026) |
 | #325 (15 Dec) — the OAuth Profile without core | `realm` in every challenge, the token's audience; the token request's `resource` the URL requested, mapped by the AS to its realm (`invalid_target` otherwise); a client checks `aud` includes the realm | **Implemented**; see [Re-review of 15 December 2026](#re-review-of-15-december-2026) |
 | #324 (15 Dec) — the access profile as an ODRL profile | Policies as ODRL `Request`/`Agreement` with `permission`s; single-resource targets and refined asset collections; the profile's URL in `profile` and `conformsTo`; a context of its own | **Implemented**; the earlier form still accepted (divergence 17); divergence 8 retired |
+| #317 (18 Dec) — specification versions | Services name the versions of the specifications they implement in `conformsTo`: REQUIRED on `StorageRoot`, with `https://www.w3.org/TR/lws10-core/`; RECOMMENDED elsewhere; the webhook suite's identifier; `conformsTo` values IRIs in the context | **Implemented** on every service; see [Re-review of 18 December 2026](#re-review-of-18-december-2026) |
 
 ## LWS Core
 
@@ -501,6 +550,7 @@ additional authorization mechanisms (divergence 4 is one).
 | Requirement | Implementation |
 |---|---|
 | Storage description is a CID document: `id` the storage URI, `type` `Storage`, `service` with a `StorageRoot`, optional `capability` | Yes |
+| `conformsTo` on `StorageRoot` with `https://www.w3.org/TR/lws10-core/` (MUST); on other services, the specifications that define them (SHOULD); every version implemented (#317) | On every service: the core's, the webhook suite's, `https://www.w3.org/TR/lws10-index/`, the access profiles', and SPARQL 1.1 Protocol's when that endpoint is on |
 | `application/cid` (#306; `application/lws+cid` before); `@context` starting `cid/v1`, `lws/v1` | Yes; `application/lws+cid` when a client prefers it, `ld+json`, `json` and RDF by negotiation |
 | Every `GET`/`HEAD` of a Storage Resource links `rel="…lws#storage"` to the storage | Resources, linksets, ACLs, the subscription and access containers |
 | Requests for the storage URI return the description | Yes — `/`, unless a container representation is asked for (divergence 1) |
@@ -550,7 +600,7 @@ additional authorization mechanisms (divergence 4 is one).
 
 | Requirement | Implementation |
 |---|---|
-| `NotificationService` with `serviceEndpoint` and `subscriptionType` | Yes |
+| `NotificationService` with `serviceEndpoint` and `subscriptionType`; `conformsTo` listing its suites (SHOULD, #317) | Yes; `https://www.w3.org/TR/lws10-notifications-webhook/` |
 | Envelope: `type` `Notification`, `storage`, `activity` | Yes, `@context` `[lws/v1, activitystreams]` |
 | Activity: `id`, `type` (array), `object` (`id`, `type` array), `published` (RFC 3339); `target` on `Create`, `origin` on `Delete`, both on `Move`; `actor` optional | Yes; `actor` omitted unless `lws.notifications.include-actor` (the privacy SHOULD) |
 | `Move` supported by a storage that moves resources | Yes; `object` is the resource after the move |
@@ -566,7 +616,7 @@ core. Since #324 (15 December 2026) the profile is a valid ODRL profile.
 
 | Requirement | Implementation |
 |---|---|
-| `AccessRequestService` / `AccessGrantService` SHOULD list the profile in `conformsTo` (`https://www.w3.org/TR/lws10-odrl-profile/` since #324; `lws#AccessProfile` before) | Both: the profile's URL first, then `lws#AccessProfile` for the earlier form still accepted (divergence 17); the storage description also lists `lws10-access` among the specifications it implements |
+| `AccessRequestService` / `AccessGrantService` SHOULD list the profile in `conformsTo` (`https://www.w3.org/TR/lws10-odrl-profile/` since #324; `lws#AccessProfile` before) | Both: the profile's URL first, then `lws#AccessProfile` for the earlier form while it is accepted (divergence 17); the storage description also lists `lws10-access` among the specifications it implements |
 | Endpoints are LWS containers: `GET`, `POST` (`Location`), `DELETE` | Yes; listings are paginated container representations of data resources |
 | `type`, `storage` (URI), `inbox`, `access`; `@context` including `lws/v1` and, for the ODRL profile, `lws/odrl/v1` | Yes; `storage` must be this storage; both contexts supplied when `@context` is missing, `400` when it lacks one; both bundled |
 | Policy: an ODRL `Request` (in a request) or `Agreement` (in a grant), `uid`, `profile` the profile's URL (REQUIRED), `permission`s | Yes; the server mints the `uid` (`<id>#policy`); a `profile` naming another profile too is refused, as ODRL has a processor stop on a profile it does not recognise; members the profile does not define (`prohibition`, `obligation`, `duty`, `conflict`, policy-level `assignee`/`target`/`action`, …) are refused rather than stored and not enforced |
@@ -599,7 +649,7 @@ maps; `lws:create` and `lws:client` remain, defined by that profile, and are wha
 
 | Requirement | Implementation |
 |---|---|
-| `TypeIndexService` / `TypeSearchService` advertised | Yes |
+| `TypeIndexService` / `TypeSearchService` advertised | Yes, with `conformsTo` `https://www.w3.org/TR/lws10-index/` |
 | Type index: `GET`, paginated `TypeIndex` of the client's visible types | Yes |
 | Type search: `QUERY` with `application/lws-query+json`; `Content-Type` required (`400`); other formats `415` with `Accept-Query`; `OPTIONS` with `Allow` and `Accept-Query` | Yes |
 | Filter: `@`-members ignored; `type` optional; CNF; empty group `400`; empty value no constraint; duplicates ignored; relation keys; absolute-IRI values (`400`) | Yes; `{}` matches everything visible |
@@ -642,7 +692,7 @@ maps; `lws:create` and `lws:client` remain, defined by that profile, and are wha
 | 6 | **`JsonWebKey2020` and `Ed25519VerificationKey2020` read as `JsonWebKey` and `Multikey`** | Same key material in the same members, and common in existing DID documents |
 | 7 | **`PreferLinkRelations` wire syntax** | The core names the preference but not its syntax; `Prefer: include="…"` / `omit="…"` is this server's, on linkset reads and (since #323 moved the sentence into Read Resource) on resource reads, where it never drops `linkset`, `up`, `type` or the storage link |
 | 8 | *Retired 15 December 2026.* **An access-grant `target` is required** | The profile made it OPTIONAL, and a grant without one would have authorized nothing or everything, so it was refused. Since #324 the profile makes `target` REQUIRED on every permission, so nothing departs any more |
-| 9 | **The LWS JSON-LD context is bundled, never fetched** | `https://www.w3.org/ns/lws/v1` still answers `404` (its digest is a TODO in the core). The server carries the context the Working Group's CI builds from `lws10-vocab/vocabulary.yml` (`contexts/lws-v1.jsonld`, the build published at `w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld` on 15 December 2026, after `c7e94f0`, unmodified, sha256 `5a7ca607…`; it scopes `format` and `size` inside `representations`, and `properties` inside `ExposedMetadata`, and no longer defines `AccessPolicy`), the copy Touchstone reads the JSON-LD with; container RDF in the LWS profile is derived through it. The storage description's RDF rendering is still this server's own mapping. The CID v1 context is bundled too, and since #324 the ODRL profile's `https://www.w3.org/ns/lws/odrl/v1` (also `404`; the profile's `context.jsonld` as published with the editor's draft, sha256 `23807036…`, the profile's own advice being to bundle it) |
+| 9 | **The LWS JSON-LD context is bundled, never fetched** | `https://www.w3.org/ns/lws/v1` still answers `404` (its digest is a TODO in the core). The server carries the context the Working Group's CI builds from `lws10-vocab/vocabulary.yml` (`contexts/lws-v1.jsonld`, the build published at `w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld` on 18 December 2026, after `e72696c`, unmodified, sha256 `03eb827b…`; it reads `conformsTo` values as IRIs since #317, scopes `format` and `size` inside `representations`, and `properties` inside `ExposedMetadata`, and no longer defines `AccessPolicy` since #324; Touchstone bundles the build of 15 December); container RDF in the LWS profile is derived through it. The storage description's RDF rendering is still this server's own mapping. The CID v1 context is bundled too, and since #324 the ODRL profile's `https://www.w3.org/ns/lws/odrl/v1` (also `404`; the profile's `context.jsonld` as published with the editor's draft, sha256 `23807036…`, the profile's own advice being to bundle it) |
 | 10 | **The authorization server is minimal** | Token exchange only, public clients, one key, tokens for this storage only; the core leaves the rest to OAuth |
 | 11 | *Retired 3 December 2026.* **`subject_identifier_types_supported` lists `"https"`** | The prose said values start with a scheme such as `"https:"`, while the example and the default said `"https"`, and the example was followed. Since #312 the LWS OAuth Profile's prose says `"https"` too, and requires it, so nothing departs any more |
 | 12 | **Moving is on by default, for containers too** | The core says servers SHOULD describe `MoveResource` only where their deployment requires it and restrict `appliesTo` to what they need. This server's deployments exist to exercise the protocol, so `lws.move.applies-to` defaults to `DataResource,Container`; set it to `DataResource` or `none` where moves are not wanted |
@@ -650,15 +700,14 @@ maps; `lws:create` and `lws:client` remain, defined by that profile, and are wha
 | 14 | **The media types of the earlier drafts are still answered** | A client that ranks `application/lws+json` (or `application/lws+cid`) strictly above JSON-LD (or `application/cid`) gets the same document under that name, and the services accept `application/lws+json` bodies, so clients written for the drafts before 23 November 2026 keep working (lws-client among them, until it moves). Nothing changes for a client of the current drafts: `application/ld+json`, a wildcard or no `Accept` gets JSON-LD in the LWS profile, and the storage description is `application/cid` |
 | 15 | **A literal-valued linkset relation stored before 14 December 2026 is kept** | Earlier versions accepted `"title": "x"` and the like, for the core's old "core metadata"; RFC 9264 has relation values be arrays of link targets, and the draft now calls a linkset "a set of web links". New ones are refused (`422`), but one already stored is shown and accepted back unchanged — never sent as a header, as it is no link — so that no stored metadata is lost and no document the server hands out is refused when written back. A client removes it with `null` or a JSON Patch `remove` |
 | 16 | **A linkset's links are bounded by what a response's headers can carry** | Every link is a `Link` header of its resource since #323, and a header section has a size, Jetty's and every proxy's. A write whose declared types and user-defined links would take more than `lws.linkset.max-link-header-bytes` (2 KiB) of header lines is refused (`400`), so that no `GET` ever fails to send what the draft says it MUST; a linkset stored before the bound and over it is sent as far as the bound, with a warning |
-| 17 | **Access policies of the form before #324 are still accepted and enforced** | Until 15 December 2026 a policy was an `AccessPolicy` with its action, assignee, target (a `StorageResource`, `DataResource` or `Container` matcher with values, a container value covering its subtree) and constraints (`format` and `type` among them) at its top level. Grants of that form already stored keep their meaning, and clients written against the earlier drafts — Touchstone's access tests, lws-client — may still submit it unless `lws.access.accept-earlier-profile=false`. The access services list `lws#AccessProfile` in `conformsTo` after the profile's URL for it |
+| 17 | **Access policies of the form before #324 are still accepted and enforced** | Until 15 December 2026 a policy was an `AccessPolicy` with its action, assignee, target (a `StorageResource`, `DataResource` or `Container` matcher with values, a container value covering its subtree) and constraints (`format` and `type` among them) at its top level. Grants of that form already stored keep their meaning, and clients written against the earlier drafts — Touchstone's access tests, lws-client — may still submit it unless `lws.access.accept-earlier-profile=false`. The access services list `lws#AccessProfile` in `conformsTo` after the profile's URL for it, while it is accepted |
 
 ## Open items
 
 - **`ExposedMetadata`** (#323, optional): container listings carry no properties from members'
   descriptions, so no capability is described.
-- **Touchstone** predates the drafts of 14 and 15 December; its `describedby` type-search tests assume a
-  client-chosen `describedby`, which the core now forbids, and its access tests use the earlier policy
-  form (accepted, divergence 17).
+- **Touchstone** has followed the drafts of 14 and 15 December since its D-0130; it has not been run against
+  this server since then, and has no test for #317 yet.
 - **A grant on a single container** lets an anonymous client tell a member it may not read (`401`) from one
   that is not there (`404`), as Web Access Control already can (*What the oracle fix does NOT close*).
 

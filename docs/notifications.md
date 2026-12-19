@@ -16,7 +16,8 @@ The server delivers change notifications as signed webhooks: the notification da
 ## Subscribe
 
 Discover support in the [storage description](http-api.md#discovery--the-storage-description): a
-`NotificationService` with a `serviceEndpoint` and `subscriptionType: ["WebhookSubscription"]`.
+`NotificationService` with a `serviceEndpoint`, `subscriptionType: ["WebhookSubscription"]` and
+`conformsTo: ["https://www.w3.org/TR/lws10-notifications-webhook/"]`.
 Create a subscription with an authenticated `POST` of JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`; `application/lws+json` is accepted too) to `/.lws/subscriptions`:
 
 ```json

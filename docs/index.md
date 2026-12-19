@@ -68,10 +68,12 @@ fine-grained access rules) decide who may do what.
 - **[Deployment & TLS](deployment.md)** — behind a reverse proxy (at the root or under a path), or with built-in Let's Encrypt.
 - **[Security](security.md)** — the consolidated security model and its limits.
 
-> **Specification baseline.** The server follows the LWS drafts of **15 December 2026**
-> (`w3c/lws-protocol` @ `c7e94f0`, the core Working Draft published that day: the LWS OAuth Profile's
+> **Specification baseline.** The server follows the LWS drafts of **18 December 2026**
+> (`w3c/lws-protocol` @ `e72696c`, the core Working Draft published that day: the services of the
+> [storage description](http-api.md#discovery--the-storage-description) name the specification versions
+> they implement); before it, those of 15 December (the LWS OAuth Profile's
 > `realm` in every challenge and the requested URL as a token's `resource`, and the
-> [access profile](access-requests.md) as a valid ODRL profile); before it, those of 14 December (resource
+> [access profile](access-requests.md) as a valid ODRL profile), 14 December (resource
 > metadata in a section of its own, with read-only server links, links anchored anywhere, every linkset
 > link a `Link` header and a [description resource](metadata-linksets.md#the-description-resource) per
 > resource), 3 December (access requests and grants in specifications of their own, and an ID

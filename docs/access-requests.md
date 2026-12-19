@@ -22,7 +22,7 @@ services are on by default (`lws.access-requests.enabled`).
 The [storage description](http-api.md) advertises an `AccessRequestService` and an
 `AccessGrantService`, each with a `serviceEndpoint` and `conformsTo` the profile's URL,
 `https://www.w3.org/TR/lws10-odrl-profile/`, then `https://www.w3.org/ns/lws#AccessProfile` for the
-[earlier form](#the-earlier-form) still accepted. Both
+[earlier form](#the-earlier-form) while it is accepted. Both
 endpoints are **LWS containers** served as JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`; `application/lws+json` until the drafts of 23 November 2026):
 
 | Endpoint | `POST` (collection) | `GET` / `HEAD` | `DELETE` (entry) |
@@ -147,7 +147,8 @@ Until 15 December 2026 a policy was an `AccessPolicy` with `action`, `assignee`,
 "value": [...]}` covering each value exactly or, for a container, its whole subtree, and `format` and
 `type` constraints evaluated against the target (its content's `rdf:type`s included). Grants of that
 form already stored are enforced exactly as before, and new ones are still accepted from clients of the
-earlier drafts unless `lws.access.accept-earlier-profile=false`.
+earlier drafts unless `lws.access.accept-earlier-profile=false`, which also takes
+`https://www.w3.org/ns/lws#AccessProfile` out of the services' `conformsTo`.
 
 > `acl:origin` and the grant `purpose` are **client-declared**, not cryptographically attested — as
 > is the nature of origin/purpose policy. Treat them as advisory scoping. See [Security](security.md).

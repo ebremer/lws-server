@@ -22,7 +22,8 @@ curl --data-urlencode 'query=SELECT (COUNT(*) AS ?n) WHERE { GRAPH ?g { ?s ?p ?o
 
 When enabled it is advertised in the [storage description](http-api.md#discovery--the-storage-description)
 as a service whose `type` is the W3C SPARQL Service Description `Service` class
-(`http://www.w3.org/ns/sparql-service-description#Service`) and whose `serviceEndpoint` is
+(`http://www.w3.org/ns/sparql-service-description#Service`), whose `conformsTo` is the SPARQL 1.1
+Protocol (`https://www.w3.org/TR/sparql11-protocol/`) and whose `serviceEndpoint` is
 `lws.sparql.endpoint.public-url` (or a URL derived from the base host, port and dataset) — so clients
 can discover it like any other LWS service.
 

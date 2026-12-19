@@ -172,6 +172,102 @@ class StorageDescriptionServiceTest {
         assertTrue(root, "the StorageRoot service, in the CID vocabulary");
     }
 
+    // ----- conformsTo (lws10-core, Specification Versions; w3c/lws-protocol#317, 18 December 2026) -----
+
+    /** REQUIRED on StorageRoot: "MUST contain the URI https://www.w3.org/TR/lws10-core/". */
+    @Test
+    void theStorageRootServiceNamesTheCoreVersionItImplements() {
+        Properties p = new Properties();
+        p.setProperty("lws.base-uri", "http://storage.example");
+        assertEquals(java.util.List.of("https://www.w3.org/TR/lws10-core/"),
+                conformsTo(describe(p), "StorageRoot"));
+    }
+
+    /** RECOMMENDED on every other service: each names the specification that defines it. */
+    @Test
+    void everyServiceNamesTheSpecificationsItImplements() {
+        Properties p = new Properties();
+        p.setProperty("lws.base-uri", "http://storage.example");
+        p.setProperty("lws.sparql.endpoint.enabled", "true");
+        JsonObject doc = describe(p);
+        assertEquals(java.util.List.of("https://www.w3.org/TR/lws10-notifications-webhook/"),
+                conformsTo(doc, "NotificationService"), "the webhook suite's own identifier");
+        assertEquals(java.util.List.of("https://www.w3.org/TR/lws10-index/"), conformsTo(doc, "TypeIndexService"));
+        assertEquals(java.util.List.of("https://www.w3.org/TR/lws10-index/"), conformsTo(doc, "TypeSearchService"));
+        assertEquals(java.util.List.of("https://www.w3.org/TR/sparql11-protocol/"), conformsTo(doc, SD_SERVICE));
+        for (JsonValue v : doc.getJsonArray("service")) {
+            JsonArray uris = v.asJsonObject().getJsonArray("conformsTo");
+            assertNotNull(uris, "a service without conformsTo: " + v);
+            assertFalse(uris.isEmpty(), v.toString());
+            for (String uri : stringsOf(uris)) {
+                assertTrue(java.net.URI.create(uri).isAbsolute(), "its value MUST be a set of URIs: " + v);
+            }
+            assertEquals(uris.size(), java.util.Set.copyOf(stringsOf(uris)).size(), "a set: " + v);
+        }
+    }
+
+    /**
+     * The access services name the access profiles supported at them (lws10-access): the earlier
+     * form's only while this server accepts it, since a policy of that form is otherwise refused.
+     */
+    @Test
+    void theAccessServicesNameTheEarlierProfileOnlyWhileItIsAccepted() {
+        for (String service : new String[] {"AccessRequestService", "AccessGrantService"}) {
+            Properties p = new Properties();
+            p.setProperty("lws.base-uri", "http://storage.example");
+            assertEquals(java.util.List.of("https://www.w3.org/TR/lws10-odrl-profile/",
+                    "https://www.w3.org/ns/lws#AccessProfile"), conformsTo(describe(p), service));
+            p.setProperty("lws.access.accept-earlier-profile", "false");
+            assertEquals(java.util.List.of("https://www.w3.org/TR/lws10-odrl-profile/"),
+                    conformsTo(describe(p), service));
+        }
+    }
+
+    /**
+     * A client that reads the description as JSON-LD, through the Working Group's context, and one
+     * that asks this server for RDF learn the same versions, as IRIs. The context mapped
+     * {@code conformsTo} to a plain string until #317.
+     */
+    @Test
+    void conformsToIsTheSameIriThroughTheContextAndInTheRdfRendering() {
+        Properties p = new Properties();
+        p.setProperty("lws.base-uri", "http://storage.example");
+        StorageDescriptionService service = new StorageDescriptionService(withOwner(p));
+        com.ebremer.lws.server.rdf.JsonLdSecurity.install(java.util.Set.of());
+        java.util.Set<String> rendered = versions(service.buildModel());
+        java.util.Set<String> read = versions(com.ebremer.lws.server.rdf.RdfIO.parse(
+                service.buildJson().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                org.apache.jena.riot.Lang.JSONLD, "http://storage.example/"));
+        assertTrue(rendered.contains("http://storage.example/ <https://www.w3.org/TR/lws10-core/>"),
+                rendered.toString());
+        assertEquals(rendered, read);
+    }
+
+    /**
+     * Each {@code dcterms:conformsTo} in {@code m}, as the service's endpoint and the value in
+     * N-Triples form. The endpoint, not the type: the Working Group's context does not define the
+     * index services' types yet (w3c/lws-protocol#260).
+     */
+    private static java.util.Set<String> versions(org.apache.jena.rdf.model.Model m) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        m.listStatements(null, org.apache.jena.vocabulary.DCTerms.conformsTo,
+                (org.apache.jena.rdf.model.RDFNode) null).forEachRemaining(st -> {
+            String value = st.getObject().isURIResource()
+                    ? "<" + st.getResource().getURI() + ">" : "\"" + st.getObject() + "\"";
+            out.add(st.getSubject().getRequiredProperty(
+                    m.getProperty("https://www.w3.org/ns/did#serviceEndpoint")).getResource().getURI() + " " + value);
+        });
+        return out;
+    }
+
+    private static java.util.List<String> conformsTo(JsonObject doc, String serviceType) {
+        JsonObject service = serviceByType(doc, serviceType);
+        assertNotNull(service, serviceType + " service: " + doc);
+        JsonArray uris = service.getJsonArray("conformsTo");
+        assertNotNull(uris, serviceType + " has no conformsTo: " + service);
+        return stringsOf(uris);
+    }
+
     // ----- MoveResource (lws10-core, Moving Resources) -----
 
     /**
