@@ -107,7 +107,7 @@ The storage embeds an OAuth 2.0 authorization server, per the LWS core Authoriza
 | `lws.container.page-size` | `1000` | Max members per container-listing page (larger listings are paginated). |
 | `lws.move.applies-to` | `DataResource,Container` | What a client may move to another container by changing its `up` link: the `appliesTo` of the `MoveResource` capability. `DataResource` alone keeps containers in place; empty or `none` turns moving off (every `up` change is then `409`). See [Metadata & Linksets](metadata-linksets.md#moving-a-resource). |
 | `lws.access-requests.enabled` | `true` | Advertise and serve the [Access Request / Access Grant](authorization.md) services. |
-| `lws.access.accept-earlier-profile` | `true` | Still accept access requests and grants whose policies have the form the access profile had before 15 December 2026 (type `AccessPolicy`, a container target covering everything beneath it); `false` refuses them with `400`. Grants of that form already stored are enforced either way. See [Access Requests & Grants](access-requests.md). |
+| `lws.access.accept-earlier-profile` | `true` | Still accept access requests and grants whose policies have the form the access profile had before 15 December 2026 (type `AccessPolicy`, a container target covering everything beneath it); `false` refuses them with `400` and stops naming that form in the access services' `conformsTo`. Grants of that form already stored are enforced either way. See [Access Requests & Grants](access-requests.md). |
 | `lws.access-requests.controller-inbox` | | Inbox notified when a new access request is created. |
 
 ## Browser access (CORS)

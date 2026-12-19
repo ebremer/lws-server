@@ -32,10 +32,11 @@ It implements:
   [ODRL Access Profile](https://w3c.github.io/lws-protocol/lws10-odrl-profile/) (a section of the core until
   3 December 2026) — `AccessRequestService`/`AccessGrantService`; grants are enforced and revocable.
 
-> **Specification baseline:** the LWS drafts of **15 December 2026** (`w3c/lws-protocol` @ `c7e94f0`,
-> the core Working Draft published that day: the LWS OAuth Profile's `realm` in every challenge and the
-> requested URL as a token's `resource`, and the access profile as a valid ODRL profile). Before it, the
-> drafts of 14 December (`dee55cc`: resource metadata in a section of its own — read-only `linkset`,
+> **Specification baseline:** the LWS drafts of **18 December 2026** (`w3c/lws-protocol` @ `e72696c`,
+> the core Working Draft published that day: each service of the storage description names the
+> specification versions it implements, in `conformsTo`). Before it, the drafts of 15 December
+> (`c7e94f0`: the LWS OAuth Profile's `realm` in every challenge and the
+> requested URL as a token's `resource`, and the access profile as a valid ODRL profile), of 14 December (`dee55cc`: resource metadata in a section of its own — read-only `linkset`,
 > `describedby` and storage links, links anchored anywhere, every linkset link a `Link` header, and a
 > description resource per resource), of 3 December (`c301ba4`:
 > access requests and grants in specifications of their own, and an ID token's `aud` must include its
@@ -492,8 +493,9 @@ token without a hardcoded URI.
 Resource), served as `application/cid` at the storage URI — this server's root URI, `/` — and at
 `/.lws/storage-description`. Its `@context` is `["https://www.w3.org/ns/cid/v1",
 "https://www.w3.org/ns/lws/v1"]`, its `id` the storage URI; it lists the `StorageRoot` service (the
-root container) and the notification, search, access and SPARQL services, publishes the webhook
-signing key as a `JsonWebKey` verification method referenced from `authentication`, and carries the
+root container) and the notification, search, access and SPARQL services, each naming the versions of
+the specifications it implements in `conformsTo` (`https://www.w3.org/TR/lws10-core/` on
+`StorageRoot`; the core since 18 December 2026, #317), publishes the webhook signing key as a `JsonWebKey` verification method referenced from `authentication`, and carries the
 capabilities. Each `capability` is a **structured object** (`{type, …}`): the implemented
 specifications (type only), a `PatchSupport` entry mapping each target format to its accepted PATCH
 formats, one `ContentNegotiation` entry per RDF serialisation, an RFC 9530 digest entry listing the
@@ -752,8 +754,8 @@ console login applies the same check as the API.
 
 ### Notifications
 
-Discover support in the storage description (a `NotificationService` with a `serviceEndpoint` and
-`subscriptionType: ["WebhookSubscription"]`). Create a subscription with an authenticated
+Discover support in the storage description (a `NotificationService` with a `serviceEndpoint`,
+`subscriptionType: ["WebhookSubscription"]` and the webhook suite's URI in `conformsTo`). Create a subscription with an authenticated
 POST of JSON-LD in the LWS profile (`application/ld+json;profile="https://www.w3.org/ns/lws/v1"`; `application/lws+json`, the earlier drafts' media type, is accepted too) to `/.lws/subscriptions`:
 
 ```json
@@ -1096,8 +1098,8 @@ per-member authorization filtering of listings by
 
 The notable limitations and deliberate design choices are summarised below.
 
-- Tracks the LWS **editor's drafts** — currently those of 15 December 2026 (`w3c/lws-protocol` @
-  `c7e94f0`: the core Working Draft of 15 December, the OpenID Connect suite's of 3 December, and the
+- Tracks the LWS **editor's drafts** — currently those of 18 December 2026 (`w3c/lws-protocol` @
+  `e72696c`: the core Working Draft of 18 December, the OpenID Connect suite's of 3 December, and the
   editor's drafts of the LWS OAuth Profile and the two access specifications); gaps are filled with LDP/Solid conventions and may change. [COMPLIANCE.md](COMPLIANCE.md)
   lists the deliberate departures.
 - The **storage URI is the root container's URI**, as lws10-core permits, so `/` has two

@@ -158,7 +158,12 @@ the storage URI.
 - The **`service`** array advertises the endpoints on the storage: `StorageRoot` (the root
   container), the `NotificationService`, the `TypeIndexService` / `TypeSearchService`, the
   `AccessRequestService` / `AccessGrantService`, and — when enabled — the
-  [embedded SPARQL endpoint](sparql-endpoint.md). Each carries a `type` and a `serviceEndpoint`.
+  [embedded SPARQL endpoint](sparql-endpoint.md). Each carries a `type`, a `serviceEndpoint` and
+  **`conformsTo`**, the URIs of the specification versions it implements (lws10-core, Specification
+  Versions, since 18 December 2026): `https://www.w3.org/TR/lws10-core/` on `StorageRoot`, the webhook
+  suite's on the `NotificationService`, the [access profiles](access-requests.md) on the access
+  services. A later version of a specification has another URI, so compare the values as URIs and
+  ignore those you do not know.
 - **`verificationMethod`** publishes the webhook signing key as a `JsonWebKey`, referenced from
   `authentication` — the key a webhook receiver checks [notification signatures](notifications.md)
   against.
@@ -190,15 +195,19 @@ the storage URI.
     { "type": "https://www.rfc-editor.org/info/rfc9530", "algorithm": ["sha-256", "sha-512"] }
   ],
   "service": [
-    { "type": "StorageRoot", "serviceEndpoint": "https://storage.example/" },
+    { "type": "StorageRoot", "serviceEndpoint": "https://storage.example/",
+      "conformsTo": ["https://www.w3.org/TR/lws10-core/"] },
     { "type": "NotificationService", "serviceEndpoint": "https://storage.example/.lws/subscriptions",
-      "subscriptionType": ["WebhookSubscription"] },
-    { "type": "TypeIndexService", "serviceEndpoint": "https://storage.example/.lws/type-index" },
-    { "type": "TypeSearchService", "serviceEndpoint": "https://storage.example/.lws/type-search" },
+      "subscriptionType": ["WebhookSubscription"],
+      "conformsTo": ["https://www.w3.org/TR/lws10-notifications-webhook/"] },
+    { "type": "TypeIndexService", "serviceEndpoint": "https://storage.example/.lws/type-index",
+      "conformsTo": ["https://www.w3.org/TR/lws10-index/"] },
+    { "type": "TypeSearchService", "serviceEndpoint": "https://storage.example/.lws/type-search",
+      "conformsTo": ["https://www.w3.org/TR/lws10-index/"] },
     { "type": "AccessRequestService", "serviceEndpoint": "https://storage.example/.lws/access-requests",
-      "conformsTo": ["https://www.w3.org/ns/lws#AccessProfile"] },
+      "conformsTo": ["https://www.w3.org/TR/lws10-odrl-profile/", "https://www.w3.org/ns/lws#AccessProfile"] },
     { "type": "AccessGrantService", "serviceEndpoint": "https://storage.example/.lws/access-grants",
-      "conformsTo": ["https://www.w3.org/ns/lws#AccessProfile"] }
+      "conformsTo": ["https://www.w3.org/TR/lws10-odrl-profile/", "https://www.w3.org/ns/lws#AccessProfile"] }
   ]
 }
 ```
