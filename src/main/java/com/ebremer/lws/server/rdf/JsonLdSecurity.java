@@ -147,12 +147,11 @@ public final class JsonLdSecurity {
      * which lws10-core's LWS profile is defined by. Its URL still answers 404, so the file is the
      * Working Group's CI build of {@code lws10-vocab/vocabulary.yml}, as published at
      * {@code https://w3c.github.io/lws-protocol/lws10-vocab/vocabulary.context.jsonld} after
-     * w3c/lws-protocol c7e94f0 (15 December 2026, Last-Modified 15:19 GMT; it drops the
-     * {@code AccessProfile} and {@code AccessPolicy} terms that w3c/lws-protocol#324 moved into the
-     * ODRL profile's own context, from the build of 14 December, which added {@code ExposedMetadata},
-     * #323), unmodified (sha256
-     * {@code 5a7ca60749e45ef38477f5b5c0906b21b631094ea12e4f195ca270de62de9820}) — the file the
-     * Touchstone harness bundles and the Working Group checks its tabbed examples with. Replace it
+     * w3c/lws-protocol e72696c (18 December 2026, Last-Modified 09:19 GMT; its only change from the
+     * build of 15 December is that {@code conformsTo} values are IRIs, not strings,
+     * w3c/lws-protocol#317), unmodified (sha256
+     * {@code 03eb827bbdbb66821d95e90c24d2be76df443afef0ccde1d89c22c39b58a2978}) — the file the
+     * Working Group checks its tabbed examples with. Replace it
      * byte for byte when the vocabulary changes; a hand-edited copy would let this server's RDF and a
      * client's reading of the same document disagree.
      *

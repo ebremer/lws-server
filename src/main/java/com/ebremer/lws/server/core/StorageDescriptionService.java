@@ -38,7 +38,9 @@ import com.ebremer.lws.server.vocab.LWS;
  *
  * <p><b>Services.</b> A {@code StorageRoot} service naming the root container is mandatory; the
  * notification, type-index, type-search, access-request, access-grant and (optional) SPARQL
- * services follow it. Each is a map with a {@code type} and a {@code serviceEndpoint}.
+ * services follow it. Each is a map with a {@code type}, a {@code serviceEndpoint} and, since
+ * w3c/lws-protocol#317 (18 December 2026), {@code conformsTo}: the URI of each version of each
+ * specification the service implements (lws10-core, Specification Versions).
  *
  * <p><b>Verification methods.</b> Every key this storage signs with is published here as a
  * {@code JsonWebKey} verification method referenced from {@code authentication}, as the webhook
@@ -71,17 +73,33 @@ public final class StorageDescriptionService {
      * The specifications this server implements, advertised as type-only capabilities. Access
      * requests and grants are a specification of their own, {@code lws10-access}, since the core
      * Working Draft of 3 December 2026 (w3c/lws-protocol#310), which removed the core section this
-     * capability had named ({@code lws10-core/#access-requests-and-grants}). The access profiles are
-     * advertised as lws10-access says, by {@code conformsTo} on the two access services: the LWS ODRL
-     * Access Profile's URL first (since #324, 15 December 2026, "A server that supports this profile
-     * SHOULD include the same URI in the conformsTo property"), then the identifier of the earlier
-     * {@code AccessPolicy} form, which this server still accepts (divergence 17).
+     * capability had named ({@code lws10-core/#access-requests-and-grants}).
+     *
+     * <p>These are this server's own, from before the core had a way to say it: since #317 the
+     * versions a client should go by are the services' {@code conformsTo}, below. They are kept for
+     * the clients that read them, and a client that does not know them ignores them, as it MUST.
      */
     private static final String CORE = "https://w3c.github.io/lws-protocol/lws10-core/";
     private static final String ACCESS_REQUESTS = "https://w3c.github.io/lws-protocol/lws10-access/";
     private static final String NOTIFICATIONS_WEBHOOK =
             "https://w3c.github.io/lws-protocol/lws10-notifications-webhook/";
     private static final String INDEX = "https://w3c.github.io/lws-protocol/lws10-index/";
+
+    /**
+     * The versions of the specifications the services implement, as {@code conformsTo} names them
+     * (w3c/lws-protocol#317, 18 December 2026): "a specification published by the W3C is identified
+     * by the URI of its latest version", a later version by another URI, added beside the earlier
+     * one when a service implements both.
+     *
+     * <p>The core's is REQUIRED on the {@code StorageRoot} service. The webhook suite defines its own
+     * ("Specification Identifier"). {@code lws10-index} does not define one yet, so it is named by the
+     * same rule, from its short name. The SPARQL service is defined by the SPARQL 1.1 Protocol.
+     */
+    private static final String CORE_VERSION = "https://www.w3.org/TR/lws10-core/";
+    private static final String NOTIFICATIONS_WEBHOOK_VERSION =
+            "https://www.w3.org/TR/lws10-notifications-webhook/";
+    private static final String INDEX_VERSION = "https://www.w3.org/TR/lws10-index/";
+    private static final String SPARQL_PROTOCOL_VERSION = "https://www.w3.org/TR/sparql11-protocol/";
 
     /**
      * The authentication suites this server accepts, as capability URLs.
@@ -190,21 +208,26 @@ public final class StorageDescriptionService {
 
         JsonArrayBuilder services = Json.createArrayBuilder();
         // Mandatory, and first: the entry point of the containment hierarchy.
-        services.add(jsonService("StorageRoot", config.storageRootIri()));
+        services.add(jsonService("StorageRoot", config.storageRootIri())
+                .add("conformsTo", arr(CORE_VERSION)));
         services.add(jsonService("NotificationService", config.subscriptionsEndpointIri())
-                .add("subscriptionType", Json.createArrayBuilder().add("WebhookSubscription")));
+                .add("subscriptionType", arr("WebhookSubscription"))
+                .add("conformsTo", arr(NOTIFICATIONS_WEBHOOK_VERSION)));
         if (config.searchIndexEnabled()) {
-            services.add(jsonService("TypeIndexService", config.typeIndexEndpointIri()));
-            services.add(jsonService("TypeSearchService", config.typeSearchEndpointIri()));
+            services.add(jsonService("TypeIndexService", config.typeIndexEndpointIri())
+                    .add("conformsTo", arr(INDEX_VERSION)));
+            services.add(jsonService("TypeSearchService", config.typeSearchEndpointIri())
+                    .add("conformsTo", arr(INDEX_VERSION)));
         }
         if (config.accessRequestsEnabled()) {
             services.add(jsonService("AccessRequestService", config.accessRequestsEndpointIri())
-                    .add("conformsTo", Json.createArrayBuilder().add(LWS.ODRL_PROFILE).add(LWS.ACCESS_PROFILE)));
+                    .add("conformsTo", arr(accessProfiles())));
             services.add(jsonService("AccessGrantService", config.accessGrantsEndpointIri())
-                    .add("conformsTo", Json.createArrayBuilder().add(LWS.ODRL_PROFILE).add(LWS.ACCESS_PROFILE)));
+                    .add("conformsTo", arr(accessProfiles())));
         }
         if (config.sparqlEndpointEnabled()) {
-            services.add(jsonService(SPARQL_SERVICE, config.sparqlEndpointAdvertisedUrl()));
+            services.add(jsonService(SPARQL_SERVICE, config.sparqlEndpointAdvertisedUrl())
+                    .add("conformsTo", arr(SPARQL_PROTOCOL_VERSION)));
         }
 
         JsonArrayBuilder capabilities = Json.createArrayBuilder();
@@ -233,6 +256,20 @@ public final class StorageDescriptionService {
         return doc.add("capability", capabilities)
                 .add("service", services)
                 .build();
+    }
+
+    /**
+     * What the two access services conform to. lws10-access makes the value the access profiles
+     * "supported at that endpoint", not itself: the LWS ODRL Access Profile's URL first (since #324,
+     * 15 December 2026, "A server that supports this profile SHOULD include the same URI in the
+     * conformsTo property"), then the identifier of the earlier {@code AccessPolicy} form, for as
+     * long as this server accepts it (divergence 17). With
+     * {@code lws.access.accept-earlier-profile=false} a policy of that form is refused, so the
+     * services do not name it: each value is a specification the service implements (#317).
+     */
+    private List<String> accessProfiles() {
+        return config.accessAcceptEarlierProfile()
+                ? List.of(LWS.ODRL_PROFILE, LWS.ACCESS_PROFILE) : List.of(LWS.ODRL_PROFILE);
     }
 
     /**
