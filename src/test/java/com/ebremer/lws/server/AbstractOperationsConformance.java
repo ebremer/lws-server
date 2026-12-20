@@ -886,6 +886,44 @@ abstract class AbstractOperationsConformance {
         assertEquals(404, send("PUT", "/dc/notes.desc", "x", "Content-Type", "text/plain").statusCode());
     }
 
+    /**
+     * A deleted resource leaves nothing behind for the next one at its IRI, and a replaced one nothing
+     * of what it held: neither of its content nor of its description, whatever values they have. A
+     * decimal such as {@code 1.50} used to stay, as TDB2 reads it back as {@code 1.5}.
+     */
+    @Test
+    void nothingOfADeletedOrReplacedResourceComesBack() throws Exception {
+        String price = "<#it> <http://x.example/price> 1.50, 100.00, 2.0 .";
+        String other = "<#it> <http://x.example/name> \"other\" .";
+        assertEquals(201, send("PUT", "/price.ttl", price, "Content-Type", "text/turtle").statusCode());
+        assertEquals(204, send("PUT", "/price.ttl.desc", price, "Content-Type", "text/turtle",
+                "If-Match", etagOf("/price.ttl.desc")).statusCode());
+
+        // Replaced, each by itself.
+        assertEquals(204, send("PUT", "/price.ttl", other, "Content-Type", "text/turtle",
+                "If-Match", etagOf("/price.ttl")).statusCode());
+        assertNoPrice("/price.ttl", true);
+        assertEquals(204, send("PUT", "/price.ttl.desc", other, "Content-Type", "text/turtle",
+                "If-Match", etagOf("/price.ttl.desc")).statusCode());
+        assertNoPrice("/price.ttl.desc", true);
+
+        // Deleted, and created again.
+        for (String path : new String[] {"/price.ttl", "/price.ttl.desc"}) {
+            assertEquals(204, send("PUT", path, price, "Content-Type", "text/turtle", "If-Match", etagOf(path))
+                    .statusCode());
+        }
+        assertEquals(204, send("DELETE", "/price.ttl", null).statusCode());
+        assertEquals(201, send("PUT", "/price.ttl", other, "Content-Type", "text/turtle").statusCode());
+        assertNoPrice("/price.ttl", true);
+        assertNoPrice("/price.ttl.desc", false);
+    }
+
+    private void assertNoPrice(String path, boolean hasOther) throws Exception {
+        String body = send("GET", path, null, "Accept", "application/n-triples").body();
+        assertFalse(body.contains("price>"), path + " must not hold the old values: " + body);
+        assertEquals(hasOther, body.contains("\"other\""), body);
+    }
+
     /** The target of the first {@code Link} header of {@code response} with relation {@code rel}. */
     private static String linkTarget(HttpResponse<String> response, String rel) {
         for (String link : response.headers().allValues("Link")) {

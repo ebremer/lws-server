@@ -92,7 +92,7 @@ public final class DescriptionService implements ResourceCleanup, ResourceReloca
         return rdf.read(conn -> {
             LwsResource meta = resources.stat(conn, targetPath)
                     .orElseThrow(() -> LwsException.notFound(targetPath));
-            return new Snapshot(fetchOrEmpty(conn, graphName(meta.iri())), etagOf(conn, meta), meta.iri());
+            return new Snapshot(written(conn, meta.iri()), etagOf(conn, meta), meta.iri());
         });
     }
 
@@ -119,7 +119,7 @@ public final class DescriptionService implements ResourceCleanup, ResourceReloca
      */
     public String patch(String targetPath, UpdateRequest update, IfMatch ifMatch) {
         return write(targetPath, ifMatch, current -> {
-            // Applied to the detached copy fetchOrEmpty made: updating a store-backed model and then
+            // Applied to the detached copy that written() made: updating a store-backed model and then
             // putting it back would alias the graph being replaced (ResourceService.patchSparql).
             try {
                 UpdateAction.execute(update, current);
@@ -148,7 +148,7 @@ public final class DescriptionService implements ResourceCleanup, ResourceReloca
             if (!ifMatch.namesState(etagOf(conn, meta))) {
                 throw LwsException.preconditionFailed("Precondition Failed");
             }
-            Model next = mutation.apply(fetchOrEmpty(conn, graphName(meta.iri())));
+            Model next = mutation.apply(written(conn, meta.iri()));
             requireBounded(next, config.maxRequestBytes());
             return store(conn, meta.iri(), next);
         });
@@ -243,7 +243,7 @@ public final class DescriptionService implements ResourceCleanup, ResourceReloca
     @Override
     public void onMove(RDFConnection conn, Map<String, String> moved) {
         moved.forEach((from, to) -> {
-            Model description = fetchOrEmpty(conn, graphName(from));
+            Model description = written(conn, from);
             String tag = readEtag(conn, from);
             // Whatever is stored at the new IRI is not this resource's description; the moved one,
             // or none, replaces it, as a create would have found none there.
@@ -259,6 +259,18 @@ public final class DescriptionService implements ResourceCleanup, ResourceReloca
     }
 
     // ----- store helpers -----
+
+    /**
+     * What a client has written, as a detached copy: empty if there is no tag, whatever the graph
+     * holds. Every write stores a tag and the delete of the resource erases it, so a graph without one
+     * is what is left of a resource that is gone. Until 20 December 2026 decimals could stay behind
+     * (see {@code Tdb2RdfStore.StoredGraph}), and nothing that creates a resource writes its
+     * description, so they would have been read as that of the next resource at the IRI.
+     */
+    private static Model written(RDFConnection conn, String primaryIri) {
+        return readEtag(conn, primaryIri) == null ? ModelFactory.createDefaultModel()
+                : fetchOrEmpty(conn, graphName(primaryIri));
+    }
 
     /**
      * Refuse a description larger than {@code max} bytes of N-Triples ({@code 0} is unlimited),
