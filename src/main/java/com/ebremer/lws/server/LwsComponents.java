@@ -35,6 +35,7 @@ import com.ebremer.lws.server.core.AccessService;
 import com.ebremer.lws.server.core.Authorizer;
 import com.ebremer.lws.server.core.DescriptionService;
 import com.ebremer.lws.server.core.LinksetService;
+import com.ebremer.lws.server.core.RemainsSweep;
 import com.ebremer.lws.server.core.ResourceRegistry;
 import com.ebremer.lws.server.core.ResourceService;
 import com.ebremer.lws.server.core.SearchIndexService;
@@ -231,6 +232,11 @@ public final class LwsComponents implements AutoCloseable {
         this.pac4jConfig = Pac4jSupport.buildConfig(config);
 
         this.resourceService.ensureStorageRoot();
+        // What earlier versions left behind when they deleted a graph, as only happened on TDB2. Before
+        // the ACL migration, which takes a graph of no resource at an ACL address for an ACL.
+        if (config.rdfBackend() == LwsConfiguration.RdfBackend.TDB2) {
+            RemainsSweep.sweep(rdfStore, config, registry);
+        }
         // A resource named *.desc before the suffix was reserved is now out of reach; say so.
         this.descriptionService.warnAboutShadowedResources();
         this.linksetService.warnAboutLegacyRelations();
@@ -310,6 +316,10 @@ public final class LwsComponents implements AutoCloseable {
 
     public LwsConfiguration config() {
         return config;
+    }
+
+    public RdfStore rdfStore() {
+        return rdfStore;
     }
 
     public ResourceService resourceService() {

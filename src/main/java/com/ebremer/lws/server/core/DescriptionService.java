@@ -268,8 +268,13 @@ public final class DescriptionService implements ResourceCleanup, ResourceReloca
      * description, so they would have been read as that of the next resource at the IRI.
      */
     private static Model written(RDFConnection conn, String primaryIri) {
-        return readEtag(conn, primaryIri) == null ? ModelFactory.createDefaultModel()
-                : fetchOrEmpty(conn, graphName(primaryIri));
+        return isWritten(conn, primaryIri) ? fetchOrEmpty(conn, graphName(primaryIri))
+                : ModelFactory.createDefaultModel();
+    }
+
+    /** Whether a client has written a description of this resource, be it an empty one. */
+    static boolean isWritten(RDFConnection conn, String primaryIri) {
+        return readEtag(conn, primaryIri) != null;
     }
 
     /**
