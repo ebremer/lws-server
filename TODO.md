@@ -201,6 +201,15 @@ changed upstream since the previous baseline, and the deliberate divergences; th
   endpoint is opened for updates, a `CLEAR GRAPH` sent to it still leaves such decimals; `DROP GRAPH` does not.
 - [ ] **U-3 · Jena 6** writes decimals in canonical form, but does not change what a store holds (measured with
   6.4.0), so `Tdb2RdfStore.StoredGraph` has to stay.
+- [x] **U-4 · Connections were closed without a word** (2026-12-20; `HTTP/1.1 header parser received no bytes` in
+  the builds, in another test each time). A request that is refused before its body is read leaves the rest of it
+  on the connection, which then has to be closed, and RFC 9112 section 9.6 has the server say so. Jetty does, unless
+  the answer has been sent by then, and ours had: a servlet that declares a length and writes that much sends it at
+  once. A client lost the next request that it sent on such a connection. Refusals are now sent by
+  `HttpSupport.refuse`, which leaves the length to Jetty. `UnreadBodyTest` speaks over a plain socket, so it does not
+  depend on timing. Two things remain, neither of which needs a change here: a `GET` with a body is still answered
+  `200` without reading that or saying so, and `java.net.http.HttpClient` reports about one refusal in 1000 as this
+  same error if the body is large (1 MB), as it did before. Over plain sockets all of 12,000 arrived.
 ---
 
 ## Resume here — state as of 2026-08-27 (late)

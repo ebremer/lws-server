@@ -54,7 +54,7 @@ The suite mixes fast unit tests with end-to-end tests that boot the real stack o
 | Search | `SearchIndexTest`, `SearchIndexAuthzTest` (the authorization guarantees + pagination). |
 | SPARQL endpoint | `FusekiSparqlEndpointTest`. |
 | Storage / patch / config | `Tdb2RdfStoreTest` (also that nothing of a deleted or replaced graph stays behind), `DescriptionServiceTest`, `FileSystemBinaryStoreTest`, `DeleteAtomicityTest`, `QuotaTest`, `ContainerPaginationTest`, `ResourceServiceListingTest`, `JsonMergePatchTest`, `JsonPatchTest`, `SparqlUpdateGuardTest`, `StorageDescriptionServiceTest`, `LwsConfigurationTest`, `FailClosedConfigurationTest`. |
-| Deployment | `ReverseProxyForwardingTest` (`lws.behind-proxy`), `CorsTest`, `AcmeSupportTest`. |
+| Deployment | `ReverseProxyForwardingTest` (`lws.behind-proxy`), `UnreadBodyTest` (what becomes of a connection when a request is refused before its body is read), `CorsTest`, `AcmeSupportTest`. |
 | Management UI | `LwsUiTest` (WicketTester): capability gating, resource creation, ACL editing; `LoginPageTest`. |
 
 ## Conventions

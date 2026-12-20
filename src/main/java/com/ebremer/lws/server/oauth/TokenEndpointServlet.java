@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ebremer.lws.server.LwsConfiguration;
 import com.ebremer.lws.server.auth.DpopValidator;
+import com.ebremer.lws.server.http.HttpSupport;
 import com.ebremer.lws.server.rdf.RdfFormats;
 
 /**
@@ -114,11 +115,8 @@ public final class TokenEndpointServlet extends HttpServlet {
                 .add("error", e.error())
                 .add("error_description", e.getMessage() == null ? "" : e.getMessage())
                 .build().toString().getBytes(StandardCharsets.UTF_8);
-        resp.setStatus(e.status());
         noStore(resp);
-        resp.setContentType("application/json;charset=utf-8");
-        resp.setContentLength(body.length);
-        resp.getOutputStream().write(body);
+        HttpSupport.refuse(resp, e.status(), "application/json;charset=utf-8", body);
     }
 
     private static void noStore(HttpServletResponse resp) {
