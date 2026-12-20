@@ -10,9 +10,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.query.Dataset;
 import org.apache.jena.query.DatasetFactory;
 import org.apache.jena.query.ReadWrite;
+import org.apache.jena.rdf.model.Model;
+import org.apache.jena.rdf.model.ModelFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -114,6 +117,79 @@ class Tdb2RdfStoreTest {
                 "an aborted TDB2 write must leave nothing behind");
         assertFalse(disk.inUnitOfWork(),
                 "the transaction must be ended as well as aborted, or this thread holds the writer lock");
+    }
+
+    /**
+     * Decimals that TDB2 reads back in another form than they were written in: {@code 1.50} as
+     * {@code 1.5}, {@code 100} as {@code 100.0}. Up to Jena 5 each form has an identifier of its own in
+     * the store, so whatever deletes a triple by the value it has just read does not find it.
+     */
+    private static final List<String> REWRITTEN = List.of("1.50", "2.00", "0.00", "100", "0.000010", "-7.10");
+
+    private static Model decimals(List<String> values) {
+        Model model = ModelFactory.createDefaultModel();
+        for (String value : values) {
+            model.add(model.createResource("urn:s"), model.createProperty("urn:p"),
+                    model.createTypedLiteral(value, XSDDatatype.XSDdecimal));
+        }
+        return model;
+    }
+
+    private static long size(Tdb2RdfStore store, String graph) {
+        return store.read(conn -> conn.fetch(graph).size());
+    }
+
+    /**
+     * What was deleted is gone, whatever it was. A resource's content, its description and its ACL are
+     * a named graph each, and whatever stayed behind turned up in the next resource at the same
+     * address. Deleting a graph that is not there remains a no-op, and no other graph is touched.
+     */
+    @Test
+    void nothingOfADeletedGraphStaysBehind() {
+        disk.writeDo(conn -> {
+            conn.put("urn:deleted", decimals(REWRITTEN));
+            conn.put("urn:kept", decimals(REWRITTEN));
+        });
+        assertEquals(REWRITTEN.size(), size(disk, "urn:deleted"));
+
+        disk.writeDo(conn -> conn.delete("urn:deleted"));
+        disk.writeDo(conn -> conn.delete("urn:deleted"));
+
+        assertEquals(0, size(disk, "urn:deleted"), "a deleted graph must be empty");
+        assertEquals(REWRITTEN.size(), size(disk, "urn:kept"), "no other graph may be touched");
+    }
+
+    /** The same for what a {@code PUT} replaces: it must not hold the old values beside the new. */
+    @Test
+    void nothingOfAReplacedGraphStaysBehind() {
+        disk.writeDo(conn -> conn.put("urn:replaced", decimals(REWRITTEN)));
+        disk.writeDo(conn -> conn.put("urn:replaced", decimals(List.of("3.14"))));
+
+        boolean replaced = disk.read(conn ->
+                conn.fetch("urn:replaced").isIsomorphicWith(decimals(List.of("3.14"))));
+        assertTrue(replaced, "only what it was replaced with may be there");
+    }
+
+    /** And for SPARQL Update, so that it does not matter how a caller empties a graph. */
+    @Test
+    void nothingOfAClearedGraphStaysBehind() {
+        for (String update : List.of("CLEAR GRAPH <urn:cleared>", "DROP GRAPH <urn:cleared>")) {
+            disk.writeDo(conn -> conn.put("urn:cleared", decimals(REWRITTEN)));
+            disk.writeDo(conn -> conn.update(update));
+            assertEquals(0, size(disk, "urn:cleared"), update);
+        }
+    }
+
+    /** Emptying a graph is part of the unit of work, so it is undone with it. */
+    @Test
+    void aGraphDeletedInAnAbortedWriteIsStillThere() {
+        disk.writeDo(conn -> conn.put("urn:aborted", decimals(REWRITTEN)));
+        assertThrows(IllegalStateException.class, () -> disk.writeDo(conn -> {
+            conn.delete("urn:aborted");
+            assertEquals(0, conn.fetch("urn:aborted").size(), "gone for the rest of the unit of work");
+            throw new IllegalStateException("boom");
+        }));
+        assertEquals(REWRITTEN.size(), size(disk, "urn:aborted"));
     }
 
     /**

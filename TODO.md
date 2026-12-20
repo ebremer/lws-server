@@ -184,6 +184,23 @@ changed upstream since the previous baseline, and the deliberate divergences; th
   master follows the drafts of 15 December (its D-0130). Consider `ExposedMetadata` (#323, optional). Drop the earlier drafts' media types
   (divergence 14) and policy form (divergence 17) once the clients have moved. Turn
   `lws.oauth.legacy-challenge` off by default once protected resource metadata is no longer at risk.
+
+### Found in use
+
+- [x] **U-1 · What was deleted or replaced could come back** (2026-12-20, found by a client that renames RDF by
+  copying it). Decimals that TDB2 reads back in another form than they were written in, such as `1.50` or `100`,
+  survived every `conn.delete` and `conn.put`: Jena 5 clears a graph by deleting the triples it has read, and
+  the identifier of `1.5` is not that of `1.50`. So a replaced RDF source held the old values beside the new
+  ones, and those of a deleted one were in the next resource at its IRI; the same for descriptions.
+  `Tdb2RdfStore` now removes a graph by identifier. A store that has such remains is put right as it is used:
+  a resource's content with the next write, and a description that nobody has written reads as empty.
+  `Tdb2RdfStoreTest`, `DescriptionServiceTest` and `nothingOfADeletedOrReplacedResourceComesBack` fail without it.
+- [ ] **U-2 · Remains nobody asks for.** What was left of resources that were deleted before U-1 stays in the store
+  until something is created at their IRIs. No request reaches it but a query of the SPARQL endpoint, which sees
+  every graph. A sweep at startup could remove the graphs of resources that are not registered. And where that
+  endpoint is opened for updates, a `CLEAR GRAPH` sent to it still leaves such decimals; `DROP GRAPH` does not.
+- [ ] **U-3 · Jena 6** writes decimals in canonical form, but does not change what a store holds (measured with
+  6.4.0), so `Tdb2RdfStore.StoredGraph` has to stay.
 ---
 
 ## Resume here — state as of 2026-08-27 (late)

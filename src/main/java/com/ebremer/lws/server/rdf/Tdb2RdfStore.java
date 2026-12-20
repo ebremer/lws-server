@@ -5,6 +5,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Function;
+import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.GraphEvents;
+import org.apache.jena.graph.Node;
+import org.apache.jena.graph.impl.WrappedGraph;
 import org.apache.jena.query.Dataset;
 import org.apache.jena.query.DatasetFactory;
 import org.apache.jena.query.ReadWrite;
@@ -12,6 +16,7 @@ import org.apache.jena.query.TxnType;
 import org.apache.jena.rdfconnection.RDFConnection;
 import org.apache.jena.sparql.core.DatasetGraph;
 import org.apache.jena.sparql.core.DatasetGraphWrapper;
+import org.apache.jena.sparql.core.Quad;
 import org.apache.jena.tdb2.TDB2Factory;
 
 /**
@@ -139,11 +144,20 @@ public final class Tdb2RdfStore implements RdfStore {
      * <p>{@code close} is inert too. {@code RDFConnectionLocal.close()} only drops its own reference,
      * but nothing about that is contractual, and closing the shared dataset at the end of a request
      * would take the whole store down with it.
+     *
+     * <p>And it empties a named graph differently, for which see {@link StoredGraph}.
      */
     private static final class InertTxn extends DatasetGraphWrapper {
 
         InertTxn(DatasetGraph wrapped) {
             super(wrapped);
+        }
+
+        @Override
+        public Graph getGraph(Node name) {
+            Graph graph = super.getGraph(name);
+            boolean named = name != null && !Quad.isDefaultGraph(name) && !Quad.isUnionGraph(name);
+            return named ? new StoredGraph(graph, () -> removeGraph(name)) : graph;
         }
 
         @Override
@@ -179,6 +193,38 @@ public final class Tdb2RdfStore implements RdfStore {
         @Override
         public void close() {
             // inert: the wrapped dataset outlives every unit of work
+        }
+    }
+
+    /**
+     * A named graph whose {@link #clear} leaves nothing behind.
+     *
+     * <p>{@code RDFConnection.delete} and {@code put}, and SPARQL's {@code CLEAR}, all end in
+     * {@code Graph.clear()}, which Jena implements by reading every triple and deleting the triples it
+     * has read. TDB2 keeps a decimal in the identifier of the node, with the scale it was written
+     * with, and reads it back in canonical form: {@code 1.50} as {@code 1.5}, {@code 100} as
+     * {@code 100.0}. Up to Jena 5 each of these forms has an identifier of its own, so the triple that
+     * is then deleted is not the one that is there, and the delete reports nothing. The old values of a
+     * replaced RDF source stayed beside the new ones, and those of a deleted one turned up in the next
+     * resource at its IRI.
+     *
+     * <p>{@code removeGraph} deletes by identifier instead, whatever it reads back as. Jena 6 writes the
+     * canonical form to begin with, which does not help with what a store already holds: so this is
+     * needed after an upgrade, too.
+     */
+    private static final class StoredGraph extends WrappedGraph {
+
+        private final Runnable removal;
+
+        StoredGraph(Graph graph, Runnable removal) {
+            super(graph);
+            this.removal = removal;
+        }
+
+        @Override
+        public void clear() {
+            removal.run();
+            getEventManager().notifyEvent(this, GraphEvents.removeAll);
         }
     }
 
