@@ -281,6 +281,33 @@ public final class HttpSupport {
                 .build().toString().getBytes(StandardCharsets.UTF_8);
     }
 
+    /** Refuse a request with a problem document, unless an answer is already on its way. */
+    public static void sendProblem(HttpServletResponse resp, int status, String title, String detail)
+            throws IOException {
+        refuse(resp, status, PROBLEM_JSON + ";charset=utf-8", problemJson(status, title, detail));
+    }
+
+    /**
+     * Refuse a request, unless an answer is already on its way.
+     *
+     * <p>The length of {@code body} is deliberately not declared here. Most refusals are decided before
+     * the request's own body is read, and what is left of that decides what becomes of the connection:
+     * either it is read, or the connection has to be closed, which RFC 9112 section 9.6 has the server
+     * say in this very response. Jetty sees to both when the request is complete — and it fills in the
+     * {@code Content-Length} then — but only if the headers have not been sent by that time. A servlet
+     * that declares a length and writes that much sends them at once. The connection was then closed
+     * without a word, and the client's next request on it was lost.
+     */
+    public static void refuse(HttpServletResponse resp, int status, String contentType, byte[] body)
+            throws IOException {
+        if (resp.isCommitted()) {
+            return;
+        }
+        resp.setStatus(status);
+        resp.setContentType(contentType);
+        resp.getOutputStream().write(body);
+    }
+
     private static String reasonPhrase(int status) {
         return switch (status) {
             case 400 -> "Bad Request";

@@ -170,10 +170,6 @@ public final class ProtectedResourceMetadataServlet extends HttpServlet {
     }
 
     private static void sendProblem(HttpServletResponse resp, int status, String message) throws IOException {
-        byte[] body = HttpSupport.problemJson(status, message);
-        resp.setStatus(status);
-        resp.setContentType(HttpSupport.PROBLEM_JSON + ";charset=utf-8");
-        resp.setContentLength(body.length);
-        resp.getOutputStream().write(body);
+        HttpSupport.sendProblem(resp, status, null, message);
     }
 }

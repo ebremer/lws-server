@@ -1450,14 +1450,7 @@ public final class LwsResourceServlet extends HttpServlet {
 
     private void sendProblem(HttpServletResponse resp, int status, String title, String message)
             throws IOException {
-        if (resp.isCommitted()) {
-            return;
-        }
-        resp.setStatus(status);
-        resp.setContentType(HttpSupport.PROBLEM_JSON + ";charset=utf-8");
-        byte[] body = HttpSupport.problemJson(status, title, message);
-        resp.setContentLength(body.length);
-        resp.getOutputStream().write(body);
+        HttpSupport.sendProblem(resp, status, title, message);
     }
 
     private String path(HttpServletRequest req) {
