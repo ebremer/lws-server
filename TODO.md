@@ -195,10 +195,14 @@ changed upstream since the previous baseline, and the deliberate divergences; th
   `Tdb2RdfStore` now removes a graph by identifier. A store that has such remains is put right as it is used:
   a resource's content with the next write, and a description that nobody has written reads as empty.
   `Tdb2RdfStoreTest`, `DescriptionServiceTest` and `nothingOfADeletedOrReplacedResourceComesBack` fail without it.
-- [ ] **U-2 · Remains nobody asks for.** What was left of resources that were deleted before U-1 stays in the store
-  until something is created at their IRIs. No request reaches it but a query of the SPARQL endpoint, which sees
-  every graph. A sweep at startup could remove the graphs of resources that are not registered. And where that
-  endpoint is opened for updates, a `CLEAR GRAPH` sent to it still leaves such decimals; `DROP GRAPH` does not.
+- [x] **U-2 · Remains nobody asks for** (2026-12-20). What was left of resources that were deleted or moved before U-1
+  stayed in the store until something was created at their IRIs, and the SPARQL endpoint, which sees every graph,
+  showed it. `RemainsSweep` removes it at startup, once for each TDB2 store, and logs each graph. It deletes without
+  asking, so it only takes what can be nothing else: a graph that is nobody's, named like the content or the description
+  of a resource of this storage, with nothing but decimals in it. *Not found by it: what is left beside the content of a
+  resource that was replaced, since nothing tells that from what its client has written. It goes with the next write.*
+- [ ] **U-5 · `CLEAR GRAPH` at the SPARQL endpoint.** Where that is opened for updates, it works on the store itself, and
+  still leaves such decimals. `DROP GRAPH` does not.
 - [ ] **U-3 · Jena 6** writes decimals in canonical form, but does not change what a store holds (measured with
   6.4.0), so `Tdb2RdfStore.StoredGraph` has to stay.
 - [x] **U-4 · Connections were closed without a word** (2026-12-20; `HTTP/1.1 header parser received no bytes` in
